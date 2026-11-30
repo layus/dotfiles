@@ -93,9 +93,7 @@
 
   hardware.sane = {
     enable = true;
-    extraBackends = [
-      #pkgs.epson-escpr
-      pkgs.epson-escpr2
-    ];
+    # epson-escpr(2) are CUPS printer drivers only, not SANE backends; nixpkgs
+    # now asserts that extraBackends entries declare saneBackendNames.
   };
 }
