@@ -56,7 +56,10 @@
     ];
     fontconfig = {
       defaultFonts = {
-        monospace = [ "Ubuntu Mono" ];
+        # FiraCode NF after Ubuntu Mono: neither Ubuntu Mono nor Inconsolata
+        # (alacritty) has braille, and the old fallback (FreeMono) draws
+        # empty dots as hollow circles, which ruins braille ASCII art.
+        monospace = [ "Ubuntu Mono" "FiraCode Nerd Font" ];
         sansSerif = [ "Ubuntu" ];
         serif = [ "Carlito" ];
       };
