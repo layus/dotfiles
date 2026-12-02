@@ -11,21 +11,31 @@ to build and activate the NixOS and home-manager configurations.
 ## Usage
 
 ```
-nix-update <os|hm|both> [build|apply|switch|status|waybar]
+nix-update <os|hm|both> [build|apply|switch|status|waybar] [--rebuild]
 ```
 
 - `os` = NixOS system config, `hm` = home-manager, `both` = both.
 - `build`  — build the configuration (no activation).
-- `apply`  — activate a previously built result.
-- `switch` — build + activate.
+- `apply`  — activate the **last built** result. For `os` this is boot
+  activation (`switch-to-configuration boot`).
+- `switch` — like `apply`, but `os` is switched live
+  (`switch-to-configuration switch`). For `hm` it is identical to `apply`.
+- `--rebuild` (with `apply`/`switch`) — build from the current commit first,
+  then activate.
 - `status` — show state of the last build.
+
+**`apply`/`switch` do NOT build by default.** They activate whatever the last
+build produced, which may be a stale build made by the background timer
+before your commit. After changing the config, always pass `--rebuild`.
 
 Typical commands:
 
 ```sh
-nix-update hm switch     # rebuild and activate home-manager
-nix-update os switch     # rebuild and activate NixOS (boot activation)
-nix-update both build    # build everything without activating
+nix-update hm switch --rebuild   # build current commit and activate home-manager
+nix-update os switch --rebuild   # build current commit and switch NixOS live
+nix-update os apply --rebuild    # build current commit, activate NixOS at next boot
+nix-update both build            # build everything without activating
+nix-update hm switch             # activate the already-built (e.g. timer) result
 ```
 
 ## IMPORTANT: commit BEFORE applying
@@ -45,8 +55,10 @@ So the workflow when changing this config is always:
    with a warning).
 3. `git add` + `git commit` (a nixpkgs-fmt pre-commit hook runs; if it
    reformats files, re-add and commit again).
-4. `nix-update <target> switch` (or `apply` if already built after the
-   commit).
+4. `nix-update <target> switch --rebuild` (or plain `switch`/`apply` if a
+   build was already made after the commit).
+5. Verify the change actually landed (e.g. inspect the generated file);
+   `applied successfully` only means *some* build was activated.
 
 ## Bootstrap fallback
 
