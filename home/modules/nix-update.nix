@@ -56,8 +56,12 @@ in
           fi | xauth -q -
         fi
 
-        uptime 2>/dev/null
-        ${nixUpdatePkg}/bin/nix-update ${motdScope} motd 2>/dev/null
+        # Only print the banner for interactive (pty) sessions: stdout of
+        # ~/.ssh/rc is sent to the client and would corrupt git/scp/rsync.
+        if [ -n "$SSH_TTY" ]; then
+          uptime 2>/dev/null
+          ${nixUpdatePkg}/bin/nix-update ${motdScope} motd 2>/dev/null
+        fi
       '';
       home.file.".ssh/rc".executable = true;
     })
