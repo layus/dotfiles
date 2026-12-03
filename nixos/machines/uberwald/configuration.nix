@@ -44,6 +44,9 @@ in
   ];
 
   services.udev.extraRules = ''
+    # The default "none" scheduler ignores IO priorities; mq-deadline honours
+    # them, so idle-class nix builds stop delaying interactive reads.
+    ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="mq-deadline"
     # EPSON ET-2850 Series — allow raw USB access for reinkpy
     SUBSYSTEM=="usb", ATTR{idVendor}=="04b8", ATTR{idProduct}=="118b", MODE="0660", GROUP="users", TAG+="uaccess"
   '';
@@ -58,6 +61,16 @@ in
   # buggy panel self refresh...
   boot.kernelParams = [ "i915.enable_psr=0" ];
   boot.kernelModules = [ "kvm-amd" "kvm-intel" ];
+
+  # Mouse freezes under disk load: the compositor faults in swapped-out pages
+  # and waits behind bulk writeback on the (DRAM-less, LUKS) NVMe.
+  # zram takes swap first, so swap-ins are RAM-speed; /swapfile stays as overflow.
+  zramSwap.enable = true;
+  # Flush writeback in small batches instead of letting ~6 GB pile up.
+  boot.kernel.sysctl = {
+    "vm.dirty_bytes" = 256 * 1024 * 1024;
+    "vm.dirty_background_bytes" = 64 * 1024 * 1024;
+  };
   boot.extraModprobeConfig = "options kvm_intel nested=1";
 
   nix.package = pkgs.nixVersions.latest;
@@ -69,6 +82,9 @@ in
   '';
   # Builds keep a normal CPU share but don't preempt interactive tasks.
   nix.daemonCPUSchedPolicy = "batch";
+  # Build IO only gets the disk when nobody else wants it (needs an ioprio-aware
+  # scheduler, see the mq-deadline udev rule).
+  nix.daemonIOSchedClass = "idle";
   nix.settings.trusted-users = [ "@wheel" ]; # or just your username
   nix.buildMachines = [
     # tweag remote builders
@@ -234,7 +250,9 @@ in
   services.greetd =
     let
       sway-session = pkgs.writeShellScript "sway-session" ''
-        sway --debug 2> ~/.cache/sway/sway.errlog > ~/.cache/sway/sway.log
+        # Log to tmpfs: sway writes from its event loop, and a write that blocks
+        # on the disk (dirty throttling, ext4 journal) freezes the cursor.
+        sway --debug 2> "$XDG_RUNTIME_DIR/sway.errlog" > "$XDG_RUNTIME_DIR/sway.log"
       '';
     in
     {
