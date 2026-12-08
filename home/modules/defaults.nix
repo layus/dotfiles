@@ -120,10 +120,9 @@ in
       # GTK4 defaults to the "wayland" IM module, which needs an input method
       # (ibus/fcitx) running; without one, dead keys of the "be" layout (^ ¨ ` ´)
       # do nothing. Use GTK's built-in compose/dead-key handling instead.
-      xdg.configFile."gtk-4.0/settings.ini".text = ''
-        [Settings]
-        gtk-im-module=gtk-im-context-simple
-      '';
+      # Set it in GSettings, not gtk-4.0/settings.ini: once xdg-desktop-portal
+      # runs, GTK takes this key from the portal, overriding settings.ini.
+      dconf.settings."org/gnome/desktop/interface".gtk-im-module = "gtk-im-context-simple";
 
       # Kanshi exists only as a systemd user service.
       # I prefer to start it from sway config, as it ensures a proper restart/reload
@@ -165,9 +164,13 @@ in
           '';
           zim = super.zim.overrideAttrs (oldAttrs: {
             propagatedBuildInputs = oldAttrs.propagatedBuildInputs or [ ] ++ [ self.python3Packages.babel ];
-            # Spell plugin backend; the wrapper only exposes typelibs of buildInputs.
+            # Typelibs for plugins; the wrapper only exposes those of buildInputs.
             buildInputs = oldAttrs.buildInputs or [ ] ++ [
+              # Spell checker plugin.
               (self.gspell.override { enchant = self.enchant-nohspell; })
+              # Tray icon plugin: StatusNotifierItem (waybar tray) needs
+              # AppIndicator3; otherwise it falls back to X11-only Gtk.StatusIcon.
+              self.libappindicator-gtk3
             ];
             preFixup =
               oldAttrs.preFixup
