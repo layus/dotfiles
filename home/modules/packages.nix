@@ -82,7 +82,8 @@
         #gst-plugins-ugly
         #gst-ffmpeg
         # Spell-check dictionaries (enchant/hunspell, found via XDG_DATA_DIRS)
-        hunspellDicts.fr-any
+        hunspell-dict-fr_BE
+        hunspell-dict-frenglish
         hunspellDicts.en_GB-ise
         hunspellDicts.nl_NL
         gitg

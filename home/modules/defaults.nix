@@ -128,10 +128,39 @@ in
       nixpkgs.overlays = [
         (self: super: {
           sway-config = super.callPackage ../sway.nix { };
+          # Spell checking without the hspell provider, which always offers
+          # Hebrew. Scoped to the apps below rather than overriding enchant
+          # globally (that would rebuild half the desktop).
+          enchant-nohspell = super.enchant.override { withHspell = false; };
+          apostrophe = super.apostrophe.override {
+            libspelling = super.libspelling.override { enchant = self.enchant-nohspell; };
+          };
+          # The French hunspell dictionary is named "fr-toutesvariantes", which
+          # spell-check UIs show as "French (TOUTESVARIANTES)". Expose it as fr_BE.
+          hunspell-dict-fr_BE = super.runCommand "hunspell-dict-fr_BE" { } ''
+            mkdir -p $out/share/hunspell
+            for ext in aff dic; do
+              ln -s ${super.hunspellDicts.fr-any}/share/hunspell/fr-toutesvariantes.$ext \
+                $out/share/hunspell/fr_BE.$ext
+            done
+          '';
+          # Mixed French + English. Hunspell can't combine two affix files, so
+          # keep the French one and append the English word list, fully
+          # expanded (unmunch) into plain words that need no affix rules.
+          hunspell-dict-frenglish = super.runCommand "hunspell-dict-frenglish" { } ''
+            fr=${super.hunspellDicts.fr-any}/share/hunspell/fr-toutesvariantes
+            en=${super.hunspellDicts.en_GB-ise}/share/hunspell/en_GB
+            mkdir -p $out/share/hunspell
+            cp $fr.aff $out/share/hunspell/frenglish.aff
+            { tail -n +2 $fr.dic; ${super.hunspell.bin}/bin/unmunch $en.dic $en.aff 2>/dev/null | sort -u; } > body
+            { wc -l < body; cat body; } > $out/share/hunspell/frenglish.dic
+          '';
           zim = super.zim.overrideAttrs (oldAttrs: {
             propagatedBuildInputs = oldAttrs.propagatedBuildInputs or [ ] ++ [ self.python3Packages.babel ];
             # Spell plugin backend; the wrapper only exposes typelibs of buildInputs.
-            buildInputs = oldAttrs.buildInputs or [ ] ++ [ self.gspell ];
+            buildInputs = oldAttrs.buildInputs or [ ] ++ [
+              (self.gspell.override { enchant = self.enchant-nohspell; })
+            ];
             preFixup =
               oldAttrs.preFixup
                 or ""
