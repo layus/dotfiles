@@ -29,7 +29,7 @@
 
   programs.git = {
     settings.user.name = "Guillaume Maudoux";
-    settings.user.email = "guillaume.maudoux@tweag.io";
+    settings.user.email = "layus.on@gmail.com";
   };
 
   services.kdeconnect = {
