@@ -105,7 +105,15 @@ in
         gtk = true;
       };
 
-      xdg.configFile."sway/config".source = lib.mkForce "${pkgs.sway-config}/etc/sway/config";
+      xdg.configFile."sway/config" = {
+        source = lib.mkForce "${pkgs.sway-config}/etc/sway/config";
+        # home-manager's sway module reloads sway when this file changes, and
+        # home.activation.reloadSway below reloads it again on every activation.
+        # Two back-to-back reloads run sway-exec-always-apps twice concurrently;
+        # the second pkill can miss the waybar the first just spawned, leaving
+        # two bars. Keep only the unconditional reload.
+        onChange = lib.mkForce "";
+      };
 
       home.sessionVariables.NIXOS_OZONE_WL = "1";
 
