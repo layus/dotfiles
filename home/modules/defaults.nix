@@ -109,6 +109,14 @@ in
 
       home.sessionVariables.NIXOS_OZONE_WL = "1";
 
+      # GTK4 defaults to the "wayland" IM module, which needs an input method
+      # (ibus/fcitx) running; without one, dead keys of the "be" layout (^ ¨ ` ´)
+      # do nothing. Use GTK's built-in compose/dead-key handling instead.
+      xdg.configFile."gtk-4.0/settings.ini".text = ''
+        [Settings]
+        gtk-im-module=gtk-im-context-simple
+      '';
+
       # Kanshi exists only as a systemd user service.
       # I prefer to start it from sway config, as it ensures a proper restart/reload
       #services.kanshi.enable = true;
