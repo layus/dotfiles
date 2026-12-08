@@ -81,7 +81,10 @@
         #gst-plugins-bad
         #gst-plugins-ugly
         #gst-ffmpeg
-        gtkspell3
+        # Spell-check dictionaries (enchant/hunspell, found via XDG_DATA_DIRS)
+        hunspellDicts.fr-any
+        hunspellDicts.en_GB-ise
+        hunspellDicts.nl_NL
         gitg
         networkmanagerapplet
         simple-scan

@@ -130,6 +130,8 @@ in
           sway-config = super.callPackage ../sway.nix { };
           zim = super.zim.overrideAttrs (oldAttrs: {
             propagatedBuildInputs = oldAttrs.propagatedBuildInputs or [ ] ++ [ self.python3Packages.babel ];
+            # Spell plugin backend; the wrapper only exposes typelibs of buildInputs.
+            buildInputs = oldAttrs.buildInputs or [ ] ++ [ self.gspell ];
             preFixup =
               oldAttrs.preFixup
                 or ""
