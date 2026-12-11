@@ -15,8 +15,8 @@ stdenvNoCC.mkDerivation {
   src = fetchFromGitHub {
     owner = "layus";
     repo = "agent-live";
-    rev = "1be7eadb0168373e711f9bc120be017a0295aaed";
-    hash = "sha256-PJgJ4SlLwhZq3fM7yDUPgZIpIwLXDuFegyu5Te68CMQ=";
+    rev = "0b637156e5e72006374800a61892357293fbb831";
+    hash = "sha256-RRUb0sWNMg52Bvpd0bT4Qdd9DzEEJ1Zoshbw8MEBX6g=";
   };
 
   nativeBuildInputs = [ makeWrapper ];
