@@ -213,6 +213,7 @@
       wget
       curl
       rtk # token-saving CLI proxy for Claude Code
+      agent-live # live, unabridged view of Claude Code Bash output (agent-live-hook, agent-live-follow)
 
 
       # }}}
