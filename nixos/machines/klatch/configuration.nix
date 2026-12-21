@@ -18,6 +18,7 @@ in
     ../../common/sound.nix
     ../../common/bluetooth.nix
     ../../common/ssh.nix
+    ../../common/nix-update.nix
     ../../common/epson.nix
     ../../common/brother.nix
     ../../common/mptcpify.nix
@@ -27,6 +28,8 @@ in
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+
+  services.nix-update.gc.enable = true;
   boot.cleanTmpDir = true;
   #boot.tmpOnTmpfd = true;
   boot.kernelPackages = pkgs.linuxPackages_latest;

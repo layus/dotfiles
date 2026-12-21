@@ -113,10 +113,9 @@ in
 
   system.stateVersion = "21.11";
 
-  nix.gc = {
-    automatic = true;
+  services.nix-update.gc = {
+    enable = true;
     dates = "06:06";
-    options = "--delete-older-than 10d";
   };
 
   nix.settings = {

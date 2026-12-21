@@ -31,6 +31,19 @@ in
       description = "Path to the flake checkout.";
     };
 
+    gc = {
+      enable = lib.mkEnableOption ''
+        deletion of old system generations, followed by a store collection.
+        Keeps the current, previous and booted generations, and everything
+        from the last week. Replaces `nix.gc`'';
+
+      dates = lib.mkOption {
+        type = lib.types.str;
+        default = "weekly";
+        description = "systemd OnCalendar expression for the garbage collection timer.";
+      };
+    };
+
     dates = lib.mkOption {
       type = lib.types.str;
       default = "04:40";
@@ -38,50 +51,71 @@ in
     };
   };
 
-  config = lib.mkIf cfg.autoUpgrade {
-    systemd.services.nix-update-os = {
-      description = "Build and switch to the latest NixOS configuration (nix-update)";
-
-      # Never interrupt ourselves while switching.
-      restartIfChanged = false;
-      unitConfig.X-StopOnRemoval = false;
-
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-
-      # nix-update invokes `sudo` for the activation steps.
-      path = [ "/run/wrappers" ];
-
-      # No interactive git credential prompts.  (Without an SSH key, nix-update
-      # itself falls back to fetching the public upstream over HTTPS.)
-      environment.GIT_TERMINAL_PROMPT = "0";
-
-      serviceConfig = {
-        Type = "oneshot";
-        User = cfg.user;
-        ExecStart = "${nixUpdatePkg}/bin/nix-update os switch --rebuild";
-        Nice = 19;
-        IOSchedulingClass = "idle";
+  config = lib.mkMerge [
+    (lib.mkIf cfg.gc.enable {
+      systemd.services.nix-update-os-gc = {
+        description = "Delete old system generations and collect the Nix store";
+        restartIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${nixUpdatePkg}/bin/nix-update os gc";
+          Nice = 19;
+          IOSchedulingClass = "idle";
+        };
+        startAt = cfg.gc.dates;
       };
 
-      startAt = cfg.dates;
-    };
+      systemd.timers.nix-update-os-gc.timerConfig = {
+        Persistent = true;
+        RandomizedDelaySec = "30min";
+      };
+    })
 
-    systemd.timers.nix-update-os.timerConfig = {
-      Persistent = true;
-      RandomizedDelaySec = "30min";
-    };
+    (lib.mkIf cfg.autoUpgrade {
+      systemd.services.nix-update-os = {
+        description = "Build and switch to the latest NixOS configuration (nix-update)";
 
-    # The exact commands nix-update runs through sudo when activating.
-    security.sudo.extraRules = [{
-      users = [ cfg.user ];
-      commands = map
-        (command: { inherit command; options = [ "NOPASSWD" ]; })
-        [
-          "${pkgs.nix}/bin/nix-env --profile /nix/var/nix/profiles/system --set /nix/store/*"
-          "/nix/store/*/bin/switch-to-configuration switch"
-          "/nix/store/*/bin/switch-to-configuration boot"
-        ];
-    }];
-  };
+        # Never interrupt ourselves while switching.
+        restartIfChanged = false;
+        unitConfig.X-StopOnRemoval = false;
+
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+
+        # nix-update invokes `sudo` for the activation steps.
+        path = [ "/run/wrappers" ];
+
+        # No interactive git credential prompts.  (Without an SSH key, nix-update
+        # itself falls back to fetching the public upstream over HTTPS.)
+        environment.GIT_TERMINAL_PROMPT = "0";
+
+        serviceConfig = {
+          Type = "oneshot";
+          User = cfg.user;
+          ExecStart = "${nixUpdatePkg}/bin/nix-update os switch --rebuild";
+          Nice = 19;
+          IOSchedulingClass = "idle";
+        };
+
+        startAt = cfg.dates;
+      };
+
+      systemd.timers.nix-update-os.timerConfig = {
+        Persistent = true;
+        RandomizedDelaySec = "30min";
+      };
+
+      # The exact commands nix-update runs through sudo when activating.
+      security.sudo.extraRules = [{
+        users = [ cfg.user ];
+        commands = map
+          (command: { inherit command; options = [ "NOPASSWD" ]; })
+          [
+            "${pkgs.nix}/bin/nix-env --profile /nix/var/nix/profiles/system --set /nix/store/*"
+            "/nix/store/*/bin/switch-to-configuration switch"
+            "/nix/store/*/bin/switch-to-configuration boot"
+          ];
+      }];
+    })
+  ];
 }

@@ -27,6 +27,7 @@ import time
 import tty
 from pathlib import Path
 
+from nix_update_gc import cmd_gc
 from nix_update_lib import App as CoreApp, NixUpdateError
 
 
@@ -498,6 +499,7 @@ class App(CoreApp):
         print("  nix-update <os|hm|both> apply [--rebuild]")
         print("  nix-update <os|hm|both> switch [--rebuild]")
         print("  nix-update hm auto-apply")
+        print("  nix-update <os|hm> gc [--dry-run] [--collect]")
         print("  nix-update <os|hm|both> status")
         print("  nix-update <os|hm|both> waybar [--watch]")
         print("  nix-update <os|hm> waybar --curses")
@@ -658,7 +660,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="nix-update",
         add_help=True,
-        usage="%(prog)s [--flake-dir PATH] <os|hm|both> [build|apply|switch|auto-apply|status|waybar] [options]",
+        usage="%(prog)s [--flake-dir PATH] <os|hm|both> [build|apply|switch|auto-apply|gc|status|waybar] [options]",
     )
     parser.add_argument("--flake-dir", default=str(Path.home() / ".config/nixpkgs"), help="Path to the flake directory")
     parser.add_argument("target", help="os|hm|both")
@@ -682,6 +684,12 @@ def parse_flags(rest: list[str], allowed: set[str]) -> tuple[bool, bool]:
 
 def main(argv: list[str]) -> int:
     ns = parse_args(argv)
+    if ns.subcmd == "gc":
+        # Needs no flake, so it also works as root.
+        if unknown := set(ns.rest) - {"--dry-run", "--collect"}:
+            raise NixUpdateError(f"Unknown argument(s): {' '.join(sorted(unknown))}")
+        return cmd_gc(ns.target, dry_run="--dry-run" in ns.rest, collect="--collect" in ns.rest)
+
     app = App(Path(ns.flake_dir).expanduser())
 
     target = ns.target

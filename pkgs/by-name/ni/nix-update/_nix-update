@@ -13,6 +13,7 @@ commands=(
   'apply:apply prebuilt update (default)'
   'switch:apply and switch now'
   'auto-apply:apply a ready hm update if the screen is locked (or outside sway)'
+  'gc:delete old generations'
   'status:show update status'
   'waybar:output waybar json'
 )
@@ -45,6 +46,11 @@ case ${words[3]} in
     _arguments \
       ${common_opts[@]} \
       '--rebuild[Rebuild before switch]'
+    ;;
+  gc)
+    _arguments \
+      '--dry-run[Only show what would be deleted]' \
+      '--collect[Also collect the store (always done for os)]'
     ;;
   status)
     _describe -t options 'options' common_opts

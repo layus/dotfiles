@@ -121,6 +121,28 @@ in
       };
     })
 
+    (lib.mkIf hasHm {
+      # Prune old generations. The store itself is collected by the NixOS
+      # service (services.nix-update.gc in nixos/common/nix-update.nix).
+      systemd.user.services.nix-update-hm-gc = {
+        Unit.Description = "Delete old home-manager generations";
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${nixUpdatePkg}/bin/nix-update hm gc";
+        };
+      };
+
+      systemd.user.timers.nix-update-hm-gc = {
+        Unit.Description = "Timer for deleting old home-manager generations";
+        Timer = {
+          OnCalendar = "daily";
+          Persistent = true;
+          RandomizedDelaySec = "30min";
+        };
+        Install.WantedBy = [ "timers.target" ];
+      };
+    })
+
     (lib.mkIf (hasHm && cfg.autoApply) {
       # Started after each background build, and by the swaylock wrapper in
       # ../sway.nix on each screen lock. Does nothing unless an update is ready

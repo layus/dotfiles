@@ -79,3 +79,9 @@ It activates a `ready` build only while swaylock is running, or right away when
 no sway session is running. It then checks that the login shell still works
 and rolls back to the previous generation if not. Failures show as `failed`; logs are in
 `journalctl --user -u nix-update-hm-apply`.
+
+`nix-update <os|hm> gc [--dry-run]` deletes old generations, keeping the
+current, previous and booted ones and everything from the last week. `os gc`
+needs root and also collects the store. Timers: `nix-update-hm-gc` (user) and
+`nix-update-os-gc` (system, `services.nix-update.gc` in
+`nixos/common/nix-update.nix`).
