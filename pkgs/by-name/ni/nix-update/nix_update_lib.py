@@ -395,6 +395,14 @@ class App:
         return self._build_targets(target)
 
     def _build_one(self, target: str) -> int:
+        try:
+            return self._build_one_unguarded(target)
+        except NixUpdateError as exc:
+            # E.g. `nix flake update` failed: do not stay "building" forever.
+            self.write_state(self.resolve_target(target), "failed", error=str(exc))
+            raise
+
+    def _build_one_unguarded(self, target: str) -> int:
         ctx = self.resolve_target(target)
 
         dirty = self.is_tree_dirty()

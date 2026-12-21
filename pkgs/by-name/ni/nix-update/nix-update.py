@@ -35,6 +35,11 @@ from nix_update_lib import App as CoreApp, NixUpdateError
 # starts asking for attention.
 AUTO_APPLY_GRACE = dt.timedelta(days=3)
 
+# Unattended runs may start before the network is up, e.g. when a missed timer
+# fires on resume: how often, and how many seconds apart, to try fetching.
+UNATTENDED_FETCH_TRIES = 10
+FETCH_RETRY_DELAY = 30
+
 
 def user_process_running(name: str) -> bool:
     """Whether the current user runs a process whose argv[0] basename is `name`.
@@ -76,6 +81,35 @@ def ssh_to_https_prefix(url: str) -> tuple[str, str] | None:
 class App(CoreApp):
     """Core engine plus the interactive / waybar / network features."""
 
+    def sync(self, target: str, *, record_failure: bool) -> None:
+        """Run ensure_up_to_date, tracking its failures in the state files.
+
+        The error is stored next to the status rather than as a "failed"
+        status, so that an update that is already built can still be applied.
+        """
+        try:
+            self.ensure_up_to_date()
+        except NixUpdateError as exc:
+            if record_failure:
+                self._set_sync_error(target, str(exc))
+            raise
+        self._set_sync_error(target, "")
+
+    def _set_sync_error(self, target: str, error: str) -> None:
+        for t in self._expand(target):
+            ctx = self.resolve_target(t)
+            state = self.read_state(ctx)
+            if state is None:
+                if not error:
+                    continue
+                self.write_state(ctx, "failed", error=error)
+                state = self.read_state(ctx)
+            if state.get("sync_error", "") == error:
+                continue
+            state["sync_error"] = error
+            ctx.state_file.write_text(json.dumps(state), encoding="utf-8")
+            self.on_state_changed()
+
     def ensure_up_to_date(self) -> None:
         """Fetch upstream and fast-forward the checkout before rebuilding.
 
@@ -91,7 +125,18 @@ class App(CoreApp):
             return
 
         print(f"==> Fetching {upstream} ...")
-        self._fetch()
+        # systemd sets INVOCATION_ID, but terminals may inherit it.
+        unattended = "INVOCATION_ID" in os.environ and not sys.stderr.isatty()
+        tries = UNATTENDED_FETCH_TRIES if unattended else 1
+        for attempt in range(1, tries + 1):
+            try:
+                self._fetch()
+                break
+            except NixUpdateError:
+                if attempt == tries:
+                    raise
+                print(f"==> Fetch failed ({attempt}/{tries}); retrying in {FETCH_RETRY_DELAY}s ...", flush=True)
+                time.sleep(FETCH_RETRY_DELAY)
 
         local = self._git("rev-parse", "HEAD").strip()
         remote = self._git("rev-parse", "@{u}").strip()
@@ -291,6 +336,8 @@ class App(CoreApp):
         home-manager module enables auto-apply.
         """
         status = state.get("status", "unknown")
+        if state.get("sync_error"):
+            return "failed"
         if status != "ready" or name != "hm" or not os.environ.get("NIX_UPDATE_AUTO_APPLY"):
             return status
         try:
@@ -335,6 +382,8 @@ class App(CoreApp):
                 data = json.loads(f.read_text(encoding="utf-8"))
                 status = self._display_status(name, data)
                 tip = f"{name}: {status} ({data.get('timestamp', '')})"
+                if data.get("sync_error"):
+                    tip += "\ncould not update the checkout: " + data["sync_error"]
                 if data.get("blocked"):
                     tip += f"\nnot applied: {data['blocked']}"
                 elif status == "waiting":
@@ -473,6 +522,10 @@ class App(CoreApp):
 
             print(f"  Status:    {status}")
             print(f"  Timestamp: {timestamp}")
+            if state.get("sync_error"):
+                print("  Could not update the checkout:")
+                for line in state["sync_error"].splitlines():
+                    print(f"    {line}")
             if status in {"ready", "pending"} and result:
                 print(f"  Result:    {result}")
             if status == "pending":
@@ -518,7 +571,7 @@ class App(CoreApp):
             if state is None:
                 status = "unknown"
             else:
-                status = state.get("status", "unknown")
+                status = self._display_status(target, state)
             icon = self._status_icon(status)
             label = "❄" if target == "os" else "🏠"
             parts.append(f"{label}{icon} {status}")
@@ -543,12 +596,12 @@ class App(CoreApp):
 
         # (label, action) -- action takes no args and returns an rc.
         actions: list[tuple[str, "callable"]] = [
-            ("build", lambda: self._guarded(lambda: self.cmd_build(scope))),
-            ("apply", lambda: self._guarded(lambda: self.cmd_apply(scope, do_rebuild=False, do_switch=False))),
+            ("build", lambda: self._guarded(scope, lambda: self.cmd_build(scope), building=True)),
+            ("apply", lambda: self._guarded(scope, lambda: self.cmd_apply(scope, do_rebuild=False, do_switch=False))),
         ]
         if scope == "os":
             actions.append(
-                ("switch", lambda: self._guarded(lambda: self.cmd_switch(scope, do_rebuild=False)))
+                ("switch", lambda: self._guarded(scope, lambda: self.cmd_switch(scope, do_rebuild=False)))
             )
 
         # Default to the most effectful action: switch (os) / apply (hm).
@@ -649,9 +702,9 @@ class App(CoreApp):
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
-    def _guarded(self, fn) -> int:
+    def _guarded(self, scope: str, fn, *, building: bool = False) -> int:
         """Run an action behind the same up-to-date check as the CLI does."""
-        self.ensure_up_to_date()
+        self.sync(scope, record_failure=building)
         return fn()
 
 
@@ -702,15 +755,15 @@ def main(argv: list[str]) -> int:
     if subcmd == "build":
         if rest:
             raise NixUpdateError(f"Unknown argument(s): {' '.join(rest)}")
-        app.ensure_up_to_date()
+        app.sync(target, record_failure=True)
         return app.cmd_build(target)
     if subcmd == "apply":
         do_rebuild, do_switch = parse_flags(rest, {"rebuild", "switch"})
-        app.ensure_up_to_date()
+        app.sync(target, record_failure=do_rebuild)
         return app.cmd_apply(target, do_rebuild, do_switch)
     if subcmd == "switch":
         do_rebuild, _ = parse_flags(rest, {"rebuild"})
-        app.ensure_up_to_date()
+        app.sync(target, record_failure=do_rebuild)
         return app.cmd_switch(target, do_rebuild)
     if subcmd == "auto-apply":
         if rest:
