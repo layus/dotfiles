@@ -10,6 +10,7 @@
 , hostname
 , inotify-tools
 , flakeDir ? null
+, autoApply ? false
 ,
 }:
 
@@ -31,7 +32,8 @@ stdenv.mkDerivation rec {
     makeWrapper ${python3}/bin/python3 "$out/bin/nix-update" \
       --add-flags "$out/libexec/nix-update.py" \
       --prefix PATH : ${lib.makeBinPath [ coreutils git jq nix hostname inotify-tools ]} \
-      ${lib.optionalString (flakeDir != null) "--add-flags '--flake-dir ${flakeDir}'"}
+      ${lib.optionalString (flakeDir != null) "--add-flags '--flake-dir ${flakeDir}'"} \
+      ${lib.optionalString autoApply "--set NIX_UPDATE_AUTO_APPLY 1"}
 
     installShellCompletion --zsh "$src/_nix-update"
 

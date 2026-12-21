@@ -199,6 +199,11 @@ label:focus {
     border-bottom: 3px solid #2ecc71;
 }
 
+/* Will be applied automatically at the next screen lock. */
+#custom-nix-updates-hm.waiting {
+    border-bottom: 3px solid #64727D;
+}
+
 #custom-nix-updates-nixos.ready,
 #custom-nix-updates-hm.ready {
     border-bottom: 3px solid #f39c12;

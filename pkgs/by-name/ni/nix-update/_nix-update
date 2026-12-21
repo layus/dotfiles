@@ -12,6 +12,7 @@ commands=(
   'build:build an update'
   'apply:apply prebuilt update (default)'
   'switch:apply and switch now'
+  'auto-apply:apply a ready hm update if the screen is locked (or outside sway)'
   'status:show update status'
   'waybar:output waybar json'
 )

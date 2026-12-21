@@ -13,18 +13,46 @@ the argparse command-line interface.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
+import pwd
 import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 import tty
 from pathlib import Path
 
 from nix_update_lib import App as CoreApp, NixUpdateError
+
+
+# With auto-apply, how long an update may wait for a screen lock before waybar
+# starts asking for attention.
+AUTO_APPLY_GRACE = dt.timedelta(days=3)
+
+
+def user_process_running(name: str) -> bool:
+    """Whether the current user runs a process whose argv[0] basename is `name`.
+
+    Looks at argv[0] rather than the process name because our swaylock wrapper
+    script is itself called "swaylock" (its argv[0] is bash).
+    """
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            argv0 = (proc / "cmdline").read_bytes().split(b"\0", 1)[0]
+        except OSError:
+            continue  # exited meanwhile
+        if os.path.basename(argv0) == name.encode():
+            return True
+    return False
 
 
 def ssh_to_https_prefix(url: str) -> tuple[str, str] | None:
@@ -129,6 +157,7 @@ class App(CoreApp):
             "dirty": "⚠",
             "building": "…",
             "ready": "⬆",
+            "waiting": "⬆",
             "pending": "⏻",
             "current": "✓",
         }.get(status, "?")
@@ -147,7 +176,128 @@ class App(CoreApp):
                 cls = "pending"
             elif s == "ready" and cls not in {"failed", "dirty", "building"}:
                 cls = "ready"
+            elif s == "waiting" and cls == "current":
+                cls = "waiting"
         return cls
+
+    # --- auto-apply -------------------------------------------------------
+
+    def cmd_auto_apply(self, target: str) -> int:
+        """Activate a ready home-manager build, if now is a good moment.
+
+        Activation reloads sway (bars, applets, outputs), so inside a sway
+        session it only happens while the screen is locked.  Run by the
+        nix-update-hm-apply service, after each background build and on each
+        screen lock.  Works offline: only the already-built result is used.
+        """
+        if target != "hm":
+            raise NixUpdateError("auto-apply only supports the hm target")
+        ctx = self.resolve_target(target)
+        state = self.read_state(ctx)
+        if state is None or state.get("status") != "ready":
+            print(f"{target}: no update ready.")
+            return 0
+        if user_process_running("sway") and not user_process_running("swaylock"):
+            print(f"{target}: update ready, waiting for the screen to be locked.")
+            return 0
+        if self.is_tree_dirty():
+            print(f"{target}: uncommitted changes in {self.flake_dir}; not applying.")
+            state["blocked"] = "uncommitted changes in the flake directory"
+            ctx.state_file.write_text(json.dumps(state), encoding="utf-8")
+            self.on_state_changed()
+            return 0
+
+        previous = ctx.current.resolve() if ctx.current.exists() else None
+        try:
+            rc = self._apply_one(target, do_rebuild=False, do_switch=False)
+            error = f"activation exited with status {rc}"
+        except NixUpdateError as exc:
+            rc, error = 1, str(exc)
+        if rc == 0:
+            problem = self._check_login()
+            if problem:
+                rc, error = 1, f"login check failed: {problem}"
+                print(f"{target}: {error}", file=sys.stderr)
+                if previous is None:
+                    error += "\nno previous generation to roll back to"
+                else:
+                    print(f"{target}: rolling back to {previous}")
+                    back = subprocess.run([f"{previous}/activate"], check=False).returncode
+                    error += "\nrolled back" if back == 0 else f"\nROLLBACK FAILED (status {back})"
+        if rc != 0:
+            self.write_state(
+                ctx,
+                "failed",
+                result=state.get("result", ""),
+                diff_summary=state.get("diff_summary", ""),
+                error=f"auto-apply: {error}\nSee: journalctl --user -u nix-update-hm-apply",
+                embedded_source=state.get("embedded_source", ""),
+            )
+        return rc
+
+    @staticmethod
+    def _check_login() -> str:
+        """Check that ssh can still run commands; return the problem, or "".
+
+        Mimics what sshd does with files managed by home-manager: run
+        ~/.ssh/rc, then the login shell.  As long as `ssh host command` works,
+        anything else can be repaired remotely.  Interactive startup files are
+        only parsed: running them would start ssh agents and prompt for keys.
+        """
+        home = Path.home()
+        shell = pwd.getpwuid(os.getuid()).pw_shell or "/bin/sh"
+        checks = [
+            ([shell, "-c", "echo login-ok"], True),
+            ([shell, "-lc", "echo login-ok"], True),
+        ]
+        if (home / ".ssh/rc").exists():
+            checks.append((["/bin/sh", str(home / ".ssh/rc")], False))
+        rcfile = {"zsh": ".zshrc", "bash": ".bashrc"}.get(os.path.basename(shell))
+        if rcfile and (home / rcfile).exists():
+            checks.append(([shell, "-n", str(home / rcfile)], False))
+
+        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "SSH_TTY")}
+        # Home-manager's session variables are only sourced once per session;
+        # unset the guard so that the new ones are tested.
+        env.pop("__HM_SESS_VARS_SOURCED", None)
+        env.pop("__HM_ZSH_SESS_VARS_SOURCED", None)
+        # Keep the profile from starting an agent and exporting it to systemd.
+        env.setdefault("SSH_AUTH_SOCK", "/nonexistent")
+        for cmd, want_marker in checks:
+            # Not a pipe: a daemon inheriting it would block us forever.
+            with tempfile.TemporaryFile("w+", errors="replace") as out:
+                try:
+                    rc = subprocess.run(
+                        cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                        env=env, cwd=home, start_new_session=True, timeout=30, check=False,
+                    ).returncode
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    return str(exc)
+                out.seek(0)
+                text = out.read()
+            if want_marker and (rc != 0 or "login-ok" not in text):
+                return f"{' '.join(cmd)} exited with status {rc}: {text.strip()[-500:]}"
+            # sshd ignores the exit status of ~/.ssh/rc; only a hang matters.
+            if "-n" in cmd and rc != 0:
+                return f"{' '.join(cmd)}: {text.strip()[-500:]}"
+        return ""
+
+    @staticmethod
+    def _display_status(name: str, state: dict[str, str]) -> str:
+        """Status as shown in waybar: "waiting" is a "ready" needing no action.
+
+        NIX_UPDATE_AUTO_APPLY is set by the package wrapper when the
+        home-manager module enables auto-apply.
+        """
+        status = state.get("status", "unknown")
+        if status != "ready" or name != "hm" or not os.environ.get("NIX_UPDATE_AUTO_APPLY"):
+            return status
+        try:
+            since = dt.datetime.fromisoformat(state.get("ready_since") or state["timestamp"])
+            age = dt.datetime.now().astimezone() - since
+        except (KeyError, TypeError, ValueError):
+            return status
+        return "waiting" if age < AUTO_APPLY_GRACE else status
 
     # --- waybar -----------------------------------------------------------
 
@@ -172,7 +322,7 @@ class App(CoreApp):
             if not f.exists():
                 return "unknown"
             try:
-                return json.loads(f.read_text(encoding="utf-8")).get("status", "unknown")
+                return self._display_status(name, json.loads(f.read_text(encoding="utf-8")))
             except Exception:
                 return "unknown"
 
@@ -182,7 +332,12 @@ class App(CoreApp):
                 return f"{name}: no data"
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
-                tip = f"{name}: {data.get('status', 'unknown')} ({data.get('timestamp', '')})"
+                status = self._display_status(name, data)
+                tip = f"{name}: {status} ({data.get('timestamp', '')})"
+                if data.get("blocked"):
+                    tip += f"\nnot applied: {data['blocked']}"
+                elif status == "waiting":
+                    tip += "\nwill apply when the screen is locked"
                 diff = data.get("diff_summary") or ""
                 err = data.get("error") or ""
                 if diff:
@@ -342,6 +497,7 @@ class App(CoreApp):
         print("  nix-update <os|hm|both> build")
         print("  nix-update <os|hm|both> apply [--rebuild]")
         print("  nix-update <os|hm|both> switch [--rebuild]")
+        print("  nix-update hm auto-apply")
         print("  nix-update <os|hm|both> status")
         print("  nix-update <os|hm|both> waybar [--watch]")
         print("  nix-update <os|hm> waybar --curses")
@@ -502,7 +658,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="nix-update",
         add_help=True,
-        usage="%(prog)s [--flake-dir PATH] <os|hm|both> [build|apply|switch|status|waybar] [options]",
+        usage="%(prog)s [--flake-dir PATH] <os|hm|both> [build|apply|switch|auto-apply|status|waybar] [options]",
     )
     parser.add_argument("--flake-dir", default=str(Path.home() / ".config/nixpkgs"), help="Path to the flake directory")
     parser.add_argument("target", help="os|hm|both")
@@ -548,6 +704,10 @@ def main(argv: list[str]) -> int:
         do_rebuild, _ = parse_flags(rest, {"rebuild"})
         app.ensure_up_to_date()
         return app.cmd_switch(target, do_rebuild)
+    if subcmd == "auto-apply":
+        if rest:
+            raise NixUpdateError(f"Unknown argument(s): {' '.join(rest)}")
+        return app.cmd_auto_apply(target)
     if subcmd == "status":
         if rest:
             raise NixUpdateError(f"Unknown argument(s): {' '.join(rest)}")

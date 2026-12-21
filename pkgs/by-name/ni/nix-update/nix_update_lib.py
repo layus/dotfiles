@@ -194,13 +194,27 @@ class App:
         error: str = "",
         embedded_source: str = "",
     ) -> None:
+        # When the oldest not-yet-applied update became available.  Survives
+        # rebuilds (every daily build passes through "building"), and resets
+        # once the target is up to date.
+        now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        ready_since = ""
+        if status != "current":
+            try:
+                ready_since = (self.read_state(ctx) or {}).get("ready_since", "")
+            except NixUpdateError:
+                pass
+            if status == "ready" and not ready_since:
+                ready_since = now
+
         payload = {
             "status": status,
             "result": result,
             "diff_summary": diff_summary,
             "error": error,
             "embedded_source": embedded_source,
-            "timestamp": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "timestamp": now,
+            "ready_since": ready_since,
         }
         ctx.state_file.write_text(json.dumps(payload), encoding="utf-8")
         self.on_state_changed()
@@ -466,17 +480,12 @@ class App:
             with ctx.log_file.open("a", encoding="utf-8") as log:
                 log.write("Already up to date.\n")
         else:
-            self.write_state(
-                ctx,
-                "ready",
-                result=result,
-                diff_summary=diff_summary,
-                embedded_source=embedded_source,
-            )
             with ctx.log_file.open("a", encoding="utf-8") as log:
-                log.write(f"Build ready: {result}\n")
+                log.write(f"Build complete: {result}\n")
 
-            # Verify reproducibility: rebuild from embedded sources.
+            # Verify reproducibility: rebuild from embedded sources.  The state
+            # only becomes "ready" afterwards, so that an auto-apply triggered
+            # in the meantime cannot activate an unverified build.
             embedded_path = Path(embedded_source)
             if not embedded_path.exists():
                 self.write_state(ctx, "failed", error="Embedded source path does not exist after build.")
@@ -498,6 +507,13 @@ class App:
 
             with ctx.log_file.open("a", encoding="utf-8") as log:
                 log.write("Verification passed: rebuild matches.\n")
+            self.write_state(
+                ctx,
+                "ready",
+                result=result,
+                diff_summary=diff_summary,
+                embedded_source=embedded_source,
+            )
 
         return 0
 
@@ -566,6 +582,8 @@ class App:
             return rc
 
         state["status"] = new_status
+        state["ready_since"] = ""
+        state.pop("blocked", None)
         state["timestamp"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
         ctx.state_file.write_text(json.dumps(state), encoding="utf-8")
         self.on_state_changed()

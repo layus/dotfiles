@@ -7,6 +7,7 @@
   custom.graphical = true;
 
   services.nix-update.targets = [ "os" "hm" ];
+  services.nix-update.autoApply = true;
 
   programs.git = {
     settings.user.name = "Guillaume Maudoux";

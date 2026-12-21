@@ -5,6 +5,7 @@ let
 
   nixUpdatePkg = pkgs.nix-update.override {
     flakeDir = cfg.flakeDir;
+    autoApply = cfg.autoApply && hasHm;
   };
 
   hasNixos = builtins.elem "os" cfg.targets;
@@ -29,6 +30,11 @@ in
       default = "${config.home.homeDirectory}/.config/nixpkgs";
       description = "Path to the flake directory.";
     };
+
+    autoApply = lib.mkEnableOption ''
+      automatic activation of home-manager builds. In a sway session, the
+      update is applied the next time the screen is locked; elsewhere, right
+      after the build'';
 
     calendar = lib.mkOption {
       type = lib.types.str;
@@ -98,6 +104,9 @@ in
           ExecStart = "${nixUpdatePkg}/bin/nix-update hm build";
           Nice = 19;
           IOSchedulingClass = "idle";
+        } // lib.optionalAttrs cfg.autoApply {
+          # Not OnSuccess=: it needs systemd 249, Ubuntu 20.04 has 245.
+          ExecStartPost = "${config.systemd.user.systemctlPath} --user start --no-block nix-update-hm-apply.service";
         };
       };
 
@@ -109,6 +118,23 @@ in
           RandomizedDelaySec = "30min";
         };
         Install.WantedBy = [ "timers.target" ];
+      };
+    })
+
+    (lib.mkIf (hasHm && cfg.autoApply) {
+      # Started after each background build, and by the swaylock wrapper in
+      # ../sway.nix on each screen lock. Does nothing unless an update is ready
+      # and the moment is right.
+      systemd.user.services.nix-update-hm-apply = {
+        Unit = {
+          Description = "Apply the home-manager update if the screen is locked";
+          # This service runs the activation, which must not restart it.
+          X-SwitchMethod = "keep-old";
+        };
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${nixUpdatePkg}/bin/nix-update hm auto-apply";
+        };
       };
     })
   ];

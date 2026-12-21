@@ -77,14 +77,19 @@ let
 
     # Indicator colors sampled from the fox gradient in the lock image:
     # ff690c deep orange, ff9b1d orange, ffc836 golden, f7d541 pale yellow.
-    exec ${swaylock-effects}/bin/swaylock --ignore-empty-password --daemonize --clock "''${images[@]}" --scaling=fill --indicator-radius 100 \
+    ${swaylock-effects}/bin/swaylock --ignore-empty-password --daemonize --clock "''${images[@]}" --scaling=fill --indicator-radius 100 \
       --ring-color ff9b1d \
       --ring-ver-color ffc836 \
       --ring-wrong-color ff690c \
       --key-hl-color f7d541 \
       --line-color 00000000 \
       --inside-color 00000088 \
-      --separator-color 00000000
+      --separator-color 00000000 || exit
+
+    # --daemonize returns once the screen is locked: a good time to apply a
+    # pending home-manager update (see modules/nix-update.nix). The unit only
+    # exists with services.nix-update.autoApply.
+    ${systemd}/bin/systemctl --user start --no-block nix-update-hm-apply.service 2>/dev/null || true
   '';
 
   swayidleScript = writeShellScriptBin "swayidle" ''

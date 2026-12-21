@@ -72,3 +72,10 @@ Systemd user timers `nix-update-os` / `nix-update-hm` (see
 `home/modules/nix-update.nix`, option `services.nix-update.targets`)
 periodically run builds in the background; pending updates show up in the
 waybar/motd status.
+
+With `services.nix-update.autoApply` (hm only), `nix-update-hm-apply` runs
+`nix-update hm auto-apply` after each background build and on each screen lock.
+It activates a `ready` build only while swaylock is running, or right away when
+no sway session is running. It then checks that the login shell still works
+and rolls back to the previous generation if not. Failures show as `failed`; logs are in
+`journalctl --user -u nix-update-hm-apply`.
