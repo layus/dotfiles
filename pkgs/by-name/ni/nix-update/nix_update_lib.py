@@ -415,6 +415,15 @@ class App:
             with ctx.log_file.open("a", encoding="utf-8") as log:
                 log.write("WARNING: dirty build\n")
 
+        # Building replaces the root of the previous result.  Keep another one,
+        # otherwise a build that was never activated would become
+        # indistinguishable from unrelated rootless paths (see nix_update_gc).
+        if ctx.result_link.exists():
+            previous = ctx.result_link.resolve()
+            link = ctx.gc_root.parent / f"nix-update-superseded-{target}-{previous.name[:32]}"
+            link.parent.mkdir(parents=True, exist_ok=True)
+            self._run(["nix-store", "--add-root", str(link), "--realise", str(previous)], capture=True)
+
         # Assemble a fully self-contained flake in a temp dir and build the
         # generation FROM it.  The assembled tree bakes in the machine-local
         # overlay (./local-default), the effective lock, and the clean/dirty

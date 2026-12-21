@@ -81,7 +81,8 @@ and rolls back to the previous generation if not. Failures show as `failed`; log
 `journalctl --user -u nix-update-hm-apply`.
 
 `nix-update <os|hm> gc [--dry-run]` deletes old generations, keeping the
-current, previous and booted ones and everything from the last week. `os gc`
-needs root and also collects the store. Timers: `nix-update-hm-gc` (user) and
+current, previous and booted ones and everything from the last week. Only
+store paths of the removed generations (and replaced builds) are deleted, not
+other rootless paths. `os gc` needs root. Timers: `nix-update-hm-gc` (user) and
 `nix-update-os-gc` (system, `services.nix-update.gc` in
 `nixos/common/nix-update.nix`).

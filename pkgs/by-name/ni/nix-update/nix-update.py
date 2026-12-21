@@ -499,7 +499,7 @@ class App(CoreApp):
         print("  nix-update <os|hm|both> apply [--rebuild]")
         print("  nix-update <os|hm|both> switch [--rebuild]")
         print("  nix-update hm auto-apply")
-        print("  nix-update <os|hm> gc [--dry-run] [--collect]")
+        print("  nix-update <os|hm> gc [--dry-run]")
         print("  nix-update <os|hm|both> status")
         print("  nix-update <os|hm|both> waybar [--watch]")
         print("  nix-update <os|hm> waybar --curses")
@@ -686,9 +686,9 @@ def main(argv: list[str]) -> int:
     ns = parse_args(argv)
     if ns.subcmd == "gc":
         # Needs no flake, so it also works as root.
-        if unknown := set(ns.rest) - {"--dry-run", "--collect"}:
+        if unknown := set(ns.rest) - {"--dry-run"}:
             raise NixUpdateError(f"Unknown argument(s): {' '.join(sorted(unknown))}")
-        return cmd_gc(ns.target, dry_run="--dry-run" in ns.rest, collect="--collect" in ns.rest)
+        return cmd_gc(ns.target, dry_run="--dry-run" in ns.rest)
 
     app = App(Path(ns.flake_dir).expanduser())
 

@@ -33,9 +33,10 @@ in
 
     gc = {
       enable = lib.mkEnableOption ''
-        deletion of old system generations, followed by a store collection.
-        Keeps the current, previous and booted generations, and everything
-        from the last week. Replaces `nix.gc`'';
+        deletion of old system generations, with the store paths only they
+        used. Keeps the current, previous and booted generations, and
+        everything from the last week. Unlike `nix.gc`, leaves unrelated
+        rootless paths alone'';
 
       dates = lib.mkOption {
         type = lib.types.str;
@@ -54,7 +55,7 @@ in
   config = lib.mkMerge [
     (lib.mkIf cfg.gc.enable {
       systemd.services.nix-update-os-gc = {
-        description = "Delete old system generations and collect the Nix store";
+        description = "Delete old system generations";
         restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";

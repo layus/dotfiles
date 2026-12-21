@@ -49,8 +49,7 @@ case ${words[3]} in
     ;;
   gc)
     _arguments \
-      '--dry-run[Only show what would be deleted]' \
-      '--collect[Also collect the store (always done for os)]'
+      '--dry-run[Only show what would be deleted]'
     ;;
   status)
     _describe -t options 'options' common_opts

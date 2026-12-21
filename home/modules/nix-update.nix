@@ -122,8 +122,9 @@ in
     })
 
     (lib.mkIf hasHm {
-      # Prune old generations. The store itself is collected by the NixOS
-      # service (services.nix-update.gc in nixos/common/nix-update.nix).
+      # Delete old generations and replaced builds, with the store paths only
+      # they used. The system profile is handled by services.nix-update.gc in
+      # nixos/common/nix-update.nix.
       systemd.user.services.nix-update-hm-gc = {
         Unit.Description = "Delete old home-manager generations";
         Service = {

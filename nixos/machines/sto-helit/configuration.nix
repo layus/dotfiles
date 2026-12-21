@@ -115,6 +115,13 @@ in
 
   services.nix-update.gc = {
     enable = true;
+    dates = "daily";
+  };
+
+  # Also collect rootless paths here, e.g. build inputs left by the daily
+  # upgrade. Generations are left to nix-update, which keeps the booted one.
+  nix.gc = {
+    automatic = true;
     dates = "06:06";
   };
 
