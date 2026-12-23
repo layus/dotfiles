@@ -6,6 +6,10 @@
   #users.users.YOUR_USER.extraGroups = [ "tss" ]; # tss group has access to TPM devices
 
   users.groups.uhid = { };
+  # Load uhid at boot: until the module is loaded, /dev/uhid is only a static
+  # node (root:root 0600) and the udev rule below never applies, so tpm-fido
+  # gets EACCES instead of triggering the module autoload.
+  boot.kernelModules = [ "uhid" ];
   services.udev.extraRules = ''
     KERNEL=="uhid", SUBSYSTEM=="misc", GROUP="uhid", MODE="0660"
   '';
