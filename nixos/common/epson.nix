@@ -1,30 +1,25 @@
 { pkgs, config, ... }:
 {
-  # cupsd resolves the printer's mDNS hostname (e.g. EPSON22BF97.local) both
-  # itself (adding/refreshing an IPP/dnssd queue) and from the per-job `ipp`
-  # backend it forks for every print (running unprivileged as the `cups`
-  # user). Both paths go through glibc NSS's mdns4_minimal module, which
-  # NixOS only makes available via LD_LIBRARY_PATH (system.nssModules is not
-  # wired in automatically — only into the handful of units nixpkgs
-  # hardcodes, e.g. dbus-broker and systemd-timesyncd). Without it, `.local`
-  # lookups silently fall through to plain unicast DNS and fail with "Name
-  # or service not known" / "Unable to locate printer", even though
-  # avahi-browse/avahi-resolve work fine for interactive use.
+  # The per-job `ipp` backend resolves the printer's mDNS hostname
+  # (EPSON22BF97.local) through glibc NSS. On NixOS that needs nss-mdns, which
+  # ordinary processes only reach through nscd (nsncd): when nscd is down,
+  # jobs queue fine but hang on "Unable to locate printer".
   #
-  # The systemd Environment= override only covers cupsd's own process, not
-  # the forked backend: cupsd does NOT pass its environment down to
-  # filters/backends except for a fixed safe subset, so the backend needs
-  # its own `PassEnv` in cupsd.conf, or jobs get created fine but hang
-  # forever failing to locate the printer.
+  # resolvconf restarts nscd on every resolv.conf change. With wifi, ethernet
+  # and wireguard coming up together at boot, that can exceed systemd's default
+  # limit of 5 starts per 10s, which leaves nscd dead until the next reboot.
+  # Drop the limit.
+  systemd.services.nscd.startLimitIntervalSec = 0;
+
+  # Lets cupsd itself resolve .local without nscd. This cannot help the
+  # backends: cupsd refuses to pass LD_* on when running as root, even with
+  # PassEnv.
   systemd.services.cups.serviceConfig.Environment =
     "LD_LIBRARY_PATH=${config.system.nssModules.path}";
 
   # Enable CUPS to print documents.
   services.printing = {
     enable = true;
-    extraConf = ''
-      PassEnv LD_LIBRARY_PATH
-    '';
     drivers = [
       #pkgs.epson-escpr
       pkgs.epson-escpr2
