@@ -5,10 +5,9 @@
   # ordinary processes only reach through nscd (nsncd): when nscd is down,
   # jobs queue fine but hang on "Unable to locate printer".
   #
-  # resolvconf restarts nscd on every resolv.conf change. With wifi, ethernet
-  # and wireguard coming up together at boot, that can exceed systemd's default
-  # limit of 5 starts per 10s, which leaves nscd dead until the next reboot.
-  # Drop the limit.
+  # resolvconf restarts nscd on every resolv.conf change. A burst of changes
+  # while the network comes up can exceed systemd's default limit of 5 starts
+  # per 10s, which leaves nscd dead until it is started by hand. Drop the limit.
   systemd.services.nscd.startLimitIntervalSec = 0;
 
   # Lets cupsd itself resolve .local without nscd. This cannot help the

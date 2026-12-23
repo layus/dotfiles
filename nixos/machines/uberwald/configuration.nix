@@ -116,11 +116,9 @@ in
   # Set your time zone. `null` allows dynamic changes.
   time.timeZone = null;
 
-  # The global useDHCP flag is deprecated, therefore explicitly set to false here.
-  # Per-interface useDHCP will be mandatory in the future, so this generated config
-  # replicates the default behaviour.
+  # NetworkManager does DHCP itself. Do not enable useDHCP, globally or per
+  # interface: it runs dhcpcd alongside NetworkManager on the same link.
   networking.useDHCP = false;
-  networking.interfaces.wlp0s20f3.useDHCP = true;
 
   # Configure network proxy if necessary
   # networking.proxy.default = "http://user:password@proxy:port/";
