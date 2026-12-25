@@ -44,8 +44,8 @@ FETCH_RETRY_DELAY = 30
 def user_process_running(name: str) -> bool:
     """Whether the current user runs a process whose argv[0] basename is `name`.
 
-    Looks at argv[0] rather than the process name because our swaylock wrapper
-    script is itself called "swaylock" (its argv[0] is bash).
+    Looks at argv[0] rather than the process name, so as not to match scripts
+    of the same name (their argv[0] is the interpreter).
     """
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit():

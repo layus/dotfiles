@@ -9,8 +9,6 @@
 , firefox
 , gammastep
 , grim
-, imagemagick
-, jq
 , way-displays
 , mako
 , networkmanagerapplet
@@ -20,7 +18,6 @@
 , slurp
 , sway
 , swayidle
-, swaylock-effects
 , systemd
 , alacritty
 , thunderbird
@@ -47,53 +44,8 @@ let
 
   # These scripts form an extra indirection but save so much on string escape hell.
   # They need to be named like the wrapped executable to make the pkill trick in execAlwaysScript work.
-  swaylockScript = writeShellScriptBin "swaylock" ''
-    # Make it look like i3lock. The symlink is unmanaged so the image can be
-    # swapped without a rebuild.
-    #
-    # swaylock has no gravity/anchor option (and nixpkgs ships the jirutka fork
-    # of swaylock-effects, which removed --effect-compose), so anchor northwest
-    # ourselves: per output, paste the image at the top-left of a canvas at the
-    # output's resolution, padded with the image's own background color.
-    # Composites are cached per resolution and refreshed when the symlink
-    # target changes.
-    src=/home/layus/.config/sway/lockscreen.png
-    cache=''${XDG_CACHE_HOME:-$HOME/.cache}/swaylock
-    mkdir -p "$cache"
-    bg=$(${imagemagick}/bin/magick "$src" -gravity NorthEast -crop 1x1+0+0 +repage -format '%[pixel:p{0,0}]' info:)
-    images=()
-    while read -r name width height pct; do
-      img="$cache/''${width}x$height-$pct.png"
-      if [ "$src" -nt "$img" ]; then
-        # The source image is authored at 2x density: show it 1:1 on scale-2
-        # outputs and downscale proportionally elsewhere, so it keeps the same
-        # logical size everywhere. The source's background is semi-transparent;
-        # flatten padding and image over black alike so they render
-        # identically in swaylock.
-        ${imagemagick}/bin/magick -size "''${width}x$height" "xc:$bg" \( "$src" -resize "$pct%" \) -gravity NorthWest -composite -background black -alpha remove -alpha off "$img"
-      fi
-      images+=(--image "$name:$img")
-    done < <(${swaymsgPath} -t get_outputs | ${jq}/bin/jq -r '.[] | "\(.name) \(.current_mode.width) \(.current_mode.height) \(.scale * 50)"')
-
-    # Indicator colors sampled from the fox gradient in the lock image:
-    # ff690c deep orange, ff9b1d orange, ffc836 golden, f7d541 pale yellow.
-    ${swaylock-effects}/bin/swaylock --ignore-empty-password --daemonize --clock "''${images[@]}" --scaling=fill --indicator-radius 100 \
-      --ring-color ff9b1d \
-      --ring-ver-color ffc836 \
-      --ring-wrong-color ff690c \
-      --key-hl-color f7d541 \
-      --line-color 00000000 \
-      --inside-color 00000088 \
-      --separator-color 00000000 || exit
-
-    # --daemonize returns once the screen is locked: a good time to apply a
-    # pending home-manager update (see modules/nix-update.nix). The unit only
-    # exists with services.nix-update.autoApply.
-    ${systemd}/bin/systemctl --user start --no-block nix-update-hm-apply.service 2>/dev/null || true
-  '';
-
   swayidleScript = writeShellScriptBin "swayidle" ''
-    exec ${swayidle}/bin/swayidle -w before-sleep ${swaylockScript}/bin/swaylock timeout 600 '${swaymsgPath} "output * dpms off"' resume '${swaymsgPath} "output * dpms on"'
+    exec ${swayidle}/bin/swayidle -w timeout 600 '${swaymsgPath} "output * dpms off"' resume '${swaymsgPath} "output * dpms on"'
   '';
 
   scratchOnce = writeScript "sway-scratch-once" ''
@@ -252,11 +204,11 @@ let
     #font -misc-ubuntu mono-medium-r-normal-*-0-*-*-*-*-*-iso10646-1
     #font -ibm-courier-medium-r-normal-*-*-120-100-100-m-0-iso10646-1
 
-    # Use "Pause" as locking action
-    bindsym Pause           exec "${swaylockScript}/bin/swaylock"
-    bindsym XF86Sleep       exec "${swaylockScript}/bin/swaylock"
-    bindsym Shift+Pause     exec "${swaylockScript}/bin/swaylock; exec ${systemd}/bin/systemctl hibernate"
-    bindsym Shift+XF86Sleep exec "${swaylockScript}/bin/swaylock; exec ${systemd}/bin/systemctl hibernate"
+    # Use "Pause" as locking action. Sleeping locks the screen by itself, see
+    # modules/lock-screen.nix, and logind already suspends on XF86Sleep.
+    bindsym Pause           exec ${systemd}/bin/systemctl --user start lock-screen.service
+    bindsym Shift+Pause     exec ${systemd}/bin/systemctl hibernate
+    bindsym Shift+XF86Sleep exec ${systemd}/bin/systemctl hibernate
     bindsym $mod+w          exec $HOME/bin/nm_toggle
     bindsym Ctrl+Space      exec pkill -USR2 -n handy
 

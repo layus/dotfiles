@@ -22,6 +22,10 @@
 #   Unit.Before = [ "sleep.target" ];
 #   Install.WantedBy = [ "sleep.target" ];
 #
+# If the command leaves something running, such as a screen locker, make it
+# Type=forking instead. Do not add PartOf=sleep.target: it would be stopped on
+# resume.
+#
 # All of this must fit in logind's InhibitDelayMaxSec= (5s by default), after
 # which the machine sleeps regardless.
 

@@ -115,6 +115,8 @@ in
         onChange = lib.mkForce "";
       };
 
+      services.lock-screen.enable = true;
+
       home.sessionVariables.NIXOS_OZONE_WL = "1";
 
       # GTK4 defaults to the "wayland" IM module, which needs an input method

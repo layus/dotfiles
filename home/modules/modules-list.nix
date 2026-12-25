@@ -4,6 +4,7 @@
   ./defaults.nix
   ./jotta-cli.nix
   ./latex.nix
+  ./lock-screen.nix
   ./mimeapps.nix
   ./nix-update.nix
   ./packages.nix

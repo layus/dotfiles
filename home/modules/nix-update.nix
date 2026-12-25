@@ -145,8 +145,8 @@ in
     })
 
     (lib.mkIf (hasHm && cfg.autoApply) {
-      # Started after each background build, and by the swaylock wrapper in
-      # ../sway.nix on each screen lock. Does nothing unless an update is ready
+      # Started after each background build, and by lock-screen.nix on each
+      # screen lock. Does nothing unless an update is ready
       # and the moment is right.
       systemd.user.services.nix-update-hm-apply = {
         Unit = {
