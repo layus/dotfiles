@@ -28,7 +28,7 @@ import tty
 from pathlib import Path
 
 from nix_update_gc import cmd_gc
-from nix_update_lib import App as CoreApp, NixUpdateError
+from nix_update_lib import App as CoreApp, NixUpdateError, load_state, raise_on_signals
 
 
 # With auto-apply, how long an update may wait for a screen lock before waybar
@@ -39,6 +39,10 @@ AUTO_APPLY_GRACE = dt.timedelta(days=3)
 # fires on resume: how often, and how many seconds apart, to try fetching.
 UNATTENDED_FETCH_TRIES = 10
 FETCH_RETRY_DELAY = 30
+
+# How often, in seconds, waybar checks for changes that no event announces: a
+# build that was killed, or an update that has been waiting for too long.
+WAYBAR_RECHECK_DELAY = 30
 
 
 def user_process_running(name: str) -> bool:
@@ -370,7 +374,7 @@ class App(CoreApp):
             if not f.exists():
                 return "unknown"
             try:
-                return self._display_status(name, json.loads(f.read_text(encoding="utf-8")))
+                return self._display_status(name, load_state(f))
             except Exception:
                 return "unknown"
 
@@ -379,7 +383,7 @@ class App(CoreApp):
             if not f.exists():
                 return f"{name}: no data"
             try:
-                data = json.loads(f.read_text(encoding="utf-8"))
+                data = load_state(f)
                 status = self._display_status(name, data)
                 tip = f"{name}: {status} ({data.get('timestamp', '')})"
                 if data.get("sync_error"):
@@ -425,8 +429,18 @@ class App(CoreApp):
         Written in place: waybar (and our own watcher) only read on the
         `close_write` inotify event, so they never observe a partial line.
         """
-        line = json.dumps(self._build_waybar_payload(scope)) + "\n"
-        self._waybar_file(scope).write_text(line, encoding="utf-8")
+        self._waybar_file(scope).write_text(self._waybar_line(scope), encoding="utf-8")
+
+    def _waybar_line(self, scope: str) -> str:
+        return json.dumps(self._build_waybar_payload(scope)) + "\n"
+
+    def _recheck_waybar(self, scope: str) -> None:
+        """Rewrite the message file if it is outdated.  Best-effort."""
+        try:
+            if self._waybar_file(scope).read_text(encoding="utf-8") != self._waybar_line(scope):
+                self._write_waybar(scope)
+        except OSError:
+            pass
 
     def refresh_waybar(self) -> None:
         """Update every waybar message file. Best-effort: never fails a build."""
@@ -444,6 +458,7 @@ class App(CoreApp):
         `inotifywait -m` (monitor mode) *before* the first read, so the watch is
         already established when we emit. Each event then triggers a re-emit,
         and a burst of writes is drained into a single emit of the latest value.
+        Without events, the message is still recomputed from time to time.
         Falls back to slow polling when inotifywait is unavailable.
         """
         f = self._waybar_file(scope)
@@ -463,6 +478,7 @@ class App(CoreApp):
             emit()
             while True:
                 time.sleep(5)
+                self._recheck_waybar(scope)
                 emit()
 
         # The file must exist before inotifywait can watch it. Our writer edits
@@ -473,7 +489,6 @@ class App(CoreApp):
             [inotifywait, "-m", "-q", "-e", "close_write", str(f)],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
         )
         try:
             # Monitor is now live; emit the current value. Any write that raced
@@ -481,14 +496,15 @@ class App(CoreApp):
             # produces an event we consume below -- so nothing is missed.
             emit()
             assert proc.stdout is not None
-            for first in proc.stdout:  # blocks until the next event
-                if not first:
+            events = proc.stdout.fileno()
+            while True:
+                if not select.select([events], [], [], WAYBAR_RECHECK_DELAY)[0]:
+                    self._recheck_waybar(scope)  # a rewrite is an event too
+                    continue
+                # Takes all the queued events at once, so a burst collapses
+                # into one emit of the latest file contents.
+                if not os.read(events, 65536):
                     break
-                # Drain events already queued so a burst collapses into one
-                # emit of the latest file contents.
-                while select.select([proc.stdout], [], [], 0)[0]:
-                    if not proc.stdout.readline():
-                        break
                 emit()
         finally:
             proc.terminate()
@@ -799,6 +815,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    raise_on_signals()
     try:
         raise SystemExit(main(sys.argv[1:]))
     except NixUpdateError as exc:

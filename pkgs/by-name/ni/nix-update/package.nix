@@ -41,6 +41,13 @@ stdenv.mkDerivation rec {
     runHook postInstall
   '';
 
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    PYTHONDONTWRITEBYTECODE=1 ${python3}/bin/python3 -m unittest discover -v -s "$src"
+    runHook postInstallCheck
+  '';
+
   meta = {
     description = "Build and apply NixOS/Home Manager updates from prebuilt results";
     mainProgram = "nix-update";

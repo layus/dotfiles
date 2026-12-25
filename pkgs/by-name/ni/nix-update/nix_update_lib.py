@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,53 @@ TARGETS = ("hm", "os")
 
 class NixUpdateError(RuntimeError):
     pass
+
+
+def raise_on_signals() -> None:
+    """Turn SIGTERM and SIGHUP into an exception, as Python does for SIGINT.
+
+    By default they end the process at once, skipping all cleanup; closing the
+    terminal of a build sends SIGHUP.  Only the first one is caught, so that a
+    second one still works if the cleanup hangs.
+    """
+
+    def handler(signum, _frame):
+        signal.signal(signum, signal.SIG_DFL)
+        raise SystemExit(128 + signum)
+
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(signum) == signal.SIG_DFL:  # respect nohup
+            signal.signal(signum, handler)
+
+
+def process_id(pid: int) -> str:
+    """Identify a live process as "pid:start time", or "" if it is gone.
+
+    The start time tells it apart from a later process with the same pid.
+    """
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    # The process name, in parentheses, may itself contain spaces and ")".
+    fields = stat.rpartition(")")[2].split()
+    if fields[0] in ("Z", "X"):
+        return ""
+    return f"{pid}:{fields[19]}"
+
+
+def load_state(path: Path) -> dict[str, str]:
+    """Read a state file, reporting a build whose process died as failed.
+
+    A crashed or killed build cannot update its own state.
+    """
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if state.get("status") == "building":
+        builder = state.get("builder", "")
+        if not builder or process_id(int(builder.split(":")[0])) != builder:
+            state["status"] = "failed"
+            state["error"] = "The build stopped unexpectedly (its process is gone)."
+    return state
 
 
 def _make_writable(root: Path) -> None:
@@ -216,6 +264,8 @@ class App:
             "timestamp": now,
             "ready_since": ready_since,
         }
+        if status == "building":
+            payload["builder"] = process_id(os.getpid())
         ctx.state_file.write_text(json.dumps(payload), encoding="utf-8")
         self.on_state_changed()
 
@@ -319,6 +369,9 @@ class App:
                 sys.stderr.write(line)
                 if log_fh:
                     log_fh.write(line)
+        except BaseException:
+            proc.terminate()  # do not leave it building on its own
+            raise
         finally:
             if log_fh:
                 log_fh.close()
@@ -347,7 +400,7 @@ class App:
         if not ctx.state_file.exists():
             return None
         try:
-            return json.loads(ctx.state_file.read_text(encoding="utf-8"))
+            return load_state(ctx.state_file)
         except Exception as exc:
             raise NixUpdateError(f"Invalid state file {ctx.state_file}: {exc}")
 
@@ -397,9 +450,16 @@ class App:
     def _build_one(self, target: str) -> int:
         try:
             return self._build_one_unguarded(target)
-        except NixUpdateError as exc:
-            # E.g. `nix flake update` failed: do not stay "building" forever.
-            self.write_state(self.resolve_target(target), "failed", error=str(exc))
+        except BaseException as exc:
+            # E.g. `nix flake update` failed, or Ctrl-C: do not stay
+            # "building" forever.
+            if isinstance(exc, NixUpdateError):
+                error = str(exc)
+            elif isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                error = "The build was interrupted."
+            else:
+                error = f"Unexpected error: {type(exc).__name__}: {exc}"
+            self.write_state(self.resolve_target(target), "failed", error=error)
             raise
 
     def _build_one_unguarded(self, target: str) -> int:

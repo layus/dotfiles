@@ -94,6 +94,7 @@ def main(argv: list[str]) -> int:
   ensure_nix_version()
 
   nix_update = load_nix_update()
+  nix_update.raise_on_signals()
   # Build from the committed lock: do not update tracked inputs.
   app = nix_update.App(FLAKE_DIR, update_refs=False)
 
