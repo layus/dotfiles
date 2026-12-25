@@ -433,8 +433,8 @@
               augend.date.alias["%Y-%m-%d"],
               augend.constant.new { elements = { "true", "false" }, word = true, cyclic = true },
               augend.constant.new { elements = { "True", "False" }, word = true, cyclic = true },
-              #augend.constant.new { elements = { "and", "or" }, word = true, cyclic = true },
-              #augend.constant.new { elements = { "yes", "no" }, word = true, cyclic = true },
+              -- augend.constant.new { elements = { "and", "or" }, word = true, cyclic = true },
+              -- augend.constant.new { elements = { "yes", "no" }, word = true, cyclic = true },
             },
           }
           local map = require("dial.map")
