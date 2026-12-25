@@ -155,6 +155,10 @@
 
     # Non-graphical packages, always there
     [
+      # Terminal description, reached through ~/.terminfo (see defaults.nix).
+      # Needed on headless machines too, when connecting from alacritty.
+      alacritty.terminfo
+
       # {{{ Console
       (python3.withPackages (ps: with ps; [
         requests
