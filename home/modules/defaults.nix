@@ -141,9 +141,24 @@ in
           # Hebrew. Scoped to the apps below rather than overriding enchant
           # globally (that would rebuild half the desktop).
           enchant-nohspell = super.enchant.override { withHspell = false; };
-          apostrophe = super.apostrophe.override {
-            libspelling = super.libspelling.override { enchant = self.enchant-nohspell; };
-          };
+          # apostrophe 3.4 is stuck on python 3.12, which sphinx no longer
+          # supports: take it from an older nixpkgs. 3.5 moves to python 3.14
+          # (https://github.com/NixOS/nixpkgs/pull/576276). Once the assertion
+          # fails, go back to super.apostrophe and super.libspelling here.
+          apostrophe = assert super.apostrophe.version == "3.4";
+            let
+              goodPkgs = import
+                (builtins.fetchTarball {
+                  url = "https://github.com/NixOS/nixpkgs/archive/04906337b6d53e8bb0eaf0470ae9f070a4d4eb55.tar.gz";
+                  sha256 = "sha256-lME2lHoDHAaSHP3/okgiVoJ0icVEvsQH8LeU3We7tcc=";
+                })
+                { system = super.stdenv.hostPlatform.system; };
+            in
+            goodPkgs.apostrophe.override {
+              libspelling = goodPkgs.libspelling.override {
+                enchant = goodPkgs.enchant.override { withHspell = false; };
+              };
+            };
           # The French hunspell dictionary is named "fr-toutesvariantes", which
           # spell-check UIs show as "French (TOUTESVARIANTES)". Expose it as fr_BE.
           hunspell-dict-fr_BE = super.runCommand "hunspell-dict-fr_BE" { } ''
