@@ -1,7 +1,7 @@
 { lib, python3Packages, fetchFromGitHub }:
 
 python3Packages.buildPythonApplication rec {
-  pname = "emv-cap";
+  pname = "emvcap";
   version = "1.6-unstable-2026-03-26";
 
   src = fetchFromGitHub {
