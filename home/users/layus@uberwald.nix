@@ -9,6 +9,8 @@
   services.nix-update.targets = [ "os" "hm" ];
   services.nix-update.autoApply = true;
 
+  services.user-sleep.enable = true;
+
   programs.helix.enable = true;
 
   # IRC through the ZNC bouncer on sto-helit, over the WireGuard bridge

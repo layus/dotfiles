@@ -8,5 +8,6 @@
   ./nix-update.nix
   ./packages.nix
   ./shells.nix
+  ./user-sleep.nix
   ../profiles/nixvim.nix
 ]

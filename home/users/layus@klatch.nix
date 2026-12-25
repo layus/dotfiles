@@ -9,6 +9,8 @@
   services.nix-update.targets = [ "os" "hm" ];
   services.nix-update.autoApply = true;
 
+  services.user-sleep.enable = true;
+
   programs.git = {
     settings.user.name = "Guillaume Maudoux";
     settings.user.email = "guillaume.maudoux@gmail.com";
