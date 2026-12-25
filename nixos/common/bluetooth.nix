@@ -3,6 +3,11 @@
   hardware.bluetooth.enable = true;
   services.blueman.enable = true;
 
+  # Never let the laptop initiate connections: by default bluetoothd retries
+  # up to 7 times after a link loss, stealing headsets that are at the edge of
+  # range. Devices can still connect to us by themselves.
+  hardware.bluetooth.settings.Policy.ReconnectAttempts = 0;
+
   # bluetoothd segfaults in a2dp discover_cb (use-after-free of the a2dp
   # setup) when an AVDTP discovery times out after the caller cancelled,
   # e.g. on a flaky headset (re)connect. The SEP cache fix is upstream
