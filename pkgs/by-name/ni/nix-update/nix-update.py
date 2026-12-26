@@ -485,8 +485,10 @@ class App(CoreApp):
         # the file in place (no inode swap), so watching the file directly is
         # safe and survives across writes.
         self._write_waybar(scope)
+        # inotifywait ignores SIGPIPE, so it would outlive us forever if we got
+        # killed. setpriv has the kernel terminate it when we die.
         proc = subprocess.Popen(
-            [inotifywait, "-m", "-q", "-e", "close_write", str(f)],
+            ["setpriv", "--pdeathsig", "TERM", inotifywait, "-m", "-q", "-e", "close_write", str(f)],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )

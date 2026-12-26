@@ -9,6 +9,7 @@
 , nix
 , hostname
 , inotify-tools
+, util-linux
 , flakeDir ? null
 , autoApply ? false
 ,
@@ -32,7 +33,7 @@ stdenv.mkDerivation rec {
     install -Dm644 "$src/nix_update_gc.py" "$out/libexec/nix_update_gc.py"
     makeWrapper ${python3}/bin/python3 "$out/bin/nix-update" \
       --add-flags "$out/libexec/nix-update.py" \
-      --prefix PATH : ${lib.makeBinPath [ coreutils git jq nix hostname inotify-tools ]} \
+      --prefix PATH : ${lib.makeBinPath [ coreutils git jq nix hostname inotify-tools util-linux ]} \
       ${lib.optionalString (flakeDir != null) "--add-flags '--flake-dir ${flakeDir}'"} \
       ${lib.optionalString autoApply "--set NIX_UPDATE_AUTO_APPLY 1"}
 
@@ -44,7 +45,7 @@ stdenv.mkDerivation rec {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    PYTHONDONTWRITEBYTECODE=1 ${python3}/bin/python3 -m unittest discover -v -s "$src"
+    PATH=${lib.makeBinPath [ inotify-tools util-linux ]}:$PATH PYTHONDONTWRITEBYTECODE=1 ${python3}/bin/python3 -m unittest discover -v -s "$src"
     runHook postInstallCheck
   '';
 
