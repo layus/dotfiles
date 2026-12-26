@@ -3,10 +3,7 @@
 let
   cfg = config.services.nix-update;
 
-  nixUpdatePkg = pkgs.nix-update.override {
-    flakeDir = cfg.flakeDir;
-    autoApply = cfg.autoApply && hasHm;
-  };
+  nixUpdatePkg = cfg.package;
 
   hasNixos = builtins.elem "os" cfg.targets;
   hasHm = builtins.elem "hm" cfg.targets;
@@ -19,6 +16,17 @@ in
 {
 
   options.services.nix-update = {
+    package = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = pkgs.nix-update.override {
+        flakeDir = cfg.flakeDir;
+        autoApply = cfg.autoApply && hasHm;
+      };
+      defaultText = lib.literalMD "nix-update, set up with the options below";
+      description = "The nix-update command, for other modules to refer to.";
+    };
+
     targets = lib.mkOption {
       type = lib.types.listOf (lib.types.enum [ "os" "hm" ]);
       default = [ "hm" ];

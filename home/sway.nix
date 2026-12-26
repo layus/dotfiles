@@ -12,6 +12,7 @@
 , way-displays
 , mako
 , networkmanagerapplet
+, nix-update
 , pasystray
 , pulseaudio
 , slack
@@ -27,6 +28,7 @@
 , writeScript
 , writeShellScript
 , writeShellScriptBin
+, writeText
 , writeTextFile
 , zim
 }:
@@ -47,6 +49,20 @@ let
   swayidleScript = writeShellScriptBin "swayidle" ''
     exec ${swayidle}/bin/swayidle -w timeout 600 '${swaymsgPath} "output * dpms off"' resume '${swaymsgPath} "output * dpms on"'
   '';
+
+  # Everything that a sway reload (re)starts is given its config by store path, so
+  # that the sway config changes with it: that is what triggers a reload upon
+  # activation, see home.activation.reloadSway. Do not rely on ~/.config here.
+  waybarStyle = ./dotfiles/waybar/style.css;
+  waybarConfig =
+    let
+      template = builtins.readFile ./dotfiles/waybar/config;
+      byName = ''"exec": "nix-update '';
+      byPath = ''"exec": "${nix-update}/bin/nix-update '';
+    in
+    assert lib.hasInfix byName template;
+    writeText "waybar-config" (builtins.replaceStrings [ byName ] [ byPath ] template);
+  wayDisplaysConfig = ./dotfiles/way-displays/cfg.yaml;
 
   scratchOnce = writeScript "sway-scratch-once" ''
     #! /usr/bin/env nix-shell
@@ -172,11 +188,11 @@ let
     # These services have little state, we can restart them to get the most recent version.
     exec_always ${networkmanagerapplet}/bin/nm-applet --indicator
     exec_always ${udiskie}/bin/udiskie --tray --appindicator -A
-    exec_always ${waybar}/bin/waybar
+    exec_always ${waybar}/bin/waybar --config ${waybarConfig} --style ${waybarStyle}
     # breaks exec_always ${swayidleScript}/bin/swayidle
     exec_always ${blueman}/bin/blueman-applet
     exec_always ${pasystray}/bin/pasystray
-    exec_always ${way-displays}/bin/way-displays
+    exec_always ${way-displays}/bin/way-displays --config ${wayDisplaysConfig}
 
     wait
     exit 0
