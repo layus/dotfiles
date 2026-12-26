@@ -108,10 +108,10 @@ in
       xdg.configFile."sway/config" = {
         source = lib.mkForce "${pkgs.sway-config}/etc/sway/config";
         # home-manager's sway module reloads sway when this file changes, and
-        # home.activation.reloadSway below reloads it again on every activation.
+        # home.activation.reloadSway below does it too, also for other files.
         # Two back-to-back reloads run sway-exec-always-apps twice concurrently;
         # the second pkill can miss the waybar the first just spawned, leaving
-        # two bars. Keep only the unconditional reload.
+        # two bars. Keep only the latter.
         onChange = lib.mkForce "";
       };
 
@@ -267,9 +267,20 @@ in
       #  };
       #};
 
-      # Reload sway after all config changes are applied (catches sway, waybar, etc.)
-      home.activation.reloadSway = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        if [ -n "''${WAYLAND_DISPLAY:-}" ] && command -v swaymsg &>/dev/null; then
+      # Reload sway once the new files are in place, but only when something that a
+      # reload picks up has changed: it also restarts waybar and the tray apps.
+      # sway/config holds the store paths of all these programs, so it changes with
+      # them. nix-update is there for the waybar modules, which keep it running.
+      home.activation.reloadSway = lib.hm.dag.entryAfter [ "linkGeneration" "installPackages" ] ''
+        swayReloadNeeded() {
+          [[ -v oldGenPath ]] || return 0
+          local f
+          for f in home-files/.config/{sway,waybar,way-displays} home-path/bin/nix-update; do
+            diff -rq "$oldGenPath/$f" "$newGenPath/$f" &>/dev/null || return 0
+          done
+          return 1
+        }
+        if [ -n "''${WAYLAND_DISPLAY:-}" ] && command -v swaymsg &>/dev/null && swayReloadNeeded; then
           $DRY_RUN_CMD swaymsg reload || true
         fi
       '';
