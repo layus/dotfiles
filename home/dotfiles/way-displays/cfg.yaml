@@ -28,9 +28,9 @@ ORDER:
   - 'DP-4'
   - 'DP-3'
   - 'DP-2'
-  - 'DP-1'
+  - '!^DP-1$'
   - 'eDP-1'
-  - 'eDP'
+  - '!^eDP'
 
 
 ## Enable scaling, overrides AUTO_SCALE and SCALE
