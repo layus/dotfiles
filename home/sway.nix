@@ -9,8 +9,10 @@
 , firefox
 , gammastep
 , grim
+, libnotify
 , way-displays
 , mako
+, networkmanager
 , networkmanagerapplet
 , nix-update
 , pasystray
@@ -62,7 +64,28 @@ let
     in
     assert lib.hasInfix byName template;
     writeText "waybar-config" (builtins.replaceStrings [ byName ] [ byPath ] template);
-  wayDisplaysConfig = ./dotfiles/way-displays/cfg.yaml;
+  wayDisplaysConfig =
+    let
+      template = builtins.readFile ./dotfiles/way-displays/cfg.yaml;
+      byName = "CALLBACK_CMD: notify-send ";
+      byPath = "CALLBACK_CMD: ${libnotify}/bin/notify-send ";
+    in
+    assert lib.hasInfix byName template;
+    writeText "way-displays-cfg.yaml" (builtins.replaceStrings [ byName ] [ byPath ] template);
+
+  # All networks off, or back on
+  networkToggle = writeShellScript "network-toggle" ''
+    if [ "$(LC_ALL=C ${networkmanager}/bin/nmcli networking)" = enabled ]; then
+      to=off
+    else
+      to=on
+    fi
+    if ${networkmanager}/bin/nmcli networking "$to"; then
+      ${libnotify}/bin/notify-send "Network $to"
+    else
+      ${libnotify}/bin/notify-send -u critical "Could not turn the network $to"
+    fi
+  '';
 
   scratchOnce = writeScript "sway-scratch-once" ''
     #! /usr/bin/env nix-shell
@@ -225,7 +248,7 @@ let
     bindsym Pause           exec ${systemd}/bin/systemctl --user start lock-screen.service
     bindsym Shift+Pause     exec ${systemd}/bin/systemctl hibernate
     bindsym Shift+XF86Sleep exec ${systemd}/bin/systemctl hibernate
-    bindsym $mod+w          exec $HOME/bin/nm_toggle
+    bindsym $mod+w          exec ${networkToggle}
     bindsym Ctrl+Space      exec pkill -USR2 -n handy
 
     for_window [app_id="^[Aa]lacritty$"]       border pixel 1
