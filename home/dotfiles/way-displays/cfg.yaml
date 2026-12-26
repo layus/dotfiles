@@ -75,7 +75,8 @@ AUTO_SCALE_MAX: 2.0
 #     TRANSFORM: 270
 
 ## VRR / adaptive sync is enabled by default. Disable it per display.
-# VRR_OFF:
+VRR_OFF:
+  - 'EV2480'  # does not support it, and warned about it every time
 #   - DP-2
 #   - '!.*my monitor.*'
 
