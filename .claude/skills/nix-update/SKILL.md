@@ -56,7 +56,9 @@ So the workflow when changing this config is always:
 3. `git add` + `git commit` (a nixpkgs-fmt pre-commit hook runs; if it
    reformats files, re-add and commit again).
 4. `nix-update <target> switch --rebuild` (or plain `switch`/`apply` if a
-   build was already made after the commit).
+   build was already made after the commit). For `os` (and `both`), Claude
+   cannot do this step, as it needs sudo: run `nix-update os build`, then ask
+   the user to run `nix-update os switch`.
 5. Verify the change actually landed (e.g. inspect the generated file);
    `applied successfully` only means *some* build was activated.
 
