@@ -17,6 +17,7 @@ have no root, e.g. development builds, and so does everything they refer to.
 
 from __future__ import annotations
 
+import errno
 import getpass
 import os
 import re
@@ -28,6 +29,9 @@ from nix_update_lib import NixUpdateError
 
 KEEP_DAYS = 7
 SYSTEM_PROFILE = Path("/nix/var/nix/profiles/system")
+# How long to wait for another activation to finish, in seconds.
+LOCK_TIMEOUT = 600
+LOCK_RETRY = 5
 
 
 def generations(profile: Path) -> dict[int, Path]:
@@ -63,6 +67,24 @@ def _run(cmd: list[str], dry_run: bool) -> None:
         raise NixUpdateError(f"Command failed ({rc}): {' '.join(cmd)}")
 
 
+def _refresh_boot_menu(dry_run: bool) -> None:
+    """Drop the deleted generations from the boot menu.
+
+    switch-to-configuration fails with EAGAIN while another one runs.  That is
+    common: a switch that changes our timer may start us right away.
+    """
+    cmd = [f"{SYSTEM_PROFILE}/bin/switch-to-configuration", "boot"]
+    print(("would run: " if dry_run else "running: ") + " ".join(cmd), flush=True)
+    if dry_run:
+        return
+    deadline = time.monotonic() + LOCK_TIMEOUT
+    while (rc := subprocess.run(cmd, check=False).returncode) == errno.EAGAIN and time.monotonic() < deadline:
+        print("another activation is running, waiting for it", flush=True)
+        time.sleep(LOCK_RETRY)
+    if rc != 0:
+        raise NixUpdateError(f"Command failed ({rc}): {' '.join(cmd)}")
+
+
 def _closure(roots: list[Path]) -> list[str]:
     valid = [str(r.resolve()) for r in roots if r.exists()]
     if not valid:
@@ -95,7 +117,8 @@ def _remove(state_dir: Path, plan: dict[Path, list[int]], stale: list[Path], dry
     # ones.  So list them first, on disk, to survive an interruption.
     pending = state_dir / "gc-pending"
     paths = set(_closure(roots))
-    if pending.exists():
+    interrupted = pending.exists()
+    if interrupted:
         paths.update(pending.read_text(encoding="utf-8").split())
     if not paths and not roots:
         return
@@ -108,8 +131,10 @@ def _remove(state_dir: Path, plan: dict[Path, list[int]], stale: list[Path], dry
     for profile, old in plan.items():
         if old:
             _run(["nix-env", "--profile", str(profile), "--delete-generations", *map(str, old)], dry_run)
-            if profile == SYSTEM_PROFILE:
-                _run([f"{SYSTEM_PROFILE}/bin/switch-to-configuration", "boot"], dry_run)
+        # An interrupted run may have deleted generations but not refreshed the
+        # menu.  Do it before deleting the store paths these entries boot.
+        if profile == SYSTEM_PROFILE and (old or interrupted):
+            _refresh_boot_menu(dry_run)
     for link in stale:
         print(f"{'would remove' if dry_run else 'removing'} root {link}")
         if not dry_run:
