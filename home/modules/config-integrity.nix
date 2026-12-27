@@ -25,7 +25,7 @@ in
   home.activation.requireCleanConfig = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
     if [ ! -f "$newGenPath/home-files/.config/hm-config-rev" ]; then
       echo "ERROR: Refusing to activate — HM config was built from a dirty tree."
-      echo "       Use nix-update or ./rebuild to build from a clean tree."
+      echo "       Use nix-update to build from a clean tree (./bootstrap only if it is broken)."
       exit 1
     fi
   '';

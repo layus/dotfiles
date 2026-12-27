@@ -1,4 +1,4 @@
-"""Core build/apply engine shared by `nix-update` and the `./rebuild` bootstrap.
+"""Core build/apply engine shared by `nix-update` and the `./bootstrap` script.
 
 This module is intentionally limited to the Python standard library and the
 two external tools every code path already needs: `nix` and `git` (plus
@@ -6,7 +6,7 @@ two external tools every code path already needs: `nix` and `git` (plus
 `nix-update` CLI assumes -- inotify-tools, network fetches, argparse plumbing,
 the waybar watcher and the status pretty-printer all live in `nix-update.py`.
 
-The bootstrap (`./rebuild`) must run with whatever Python and tools the system
+`./bootstrap` must run with whatever Python and tools the system
 happens to provide, so anything it relies on belongs here.
 """
 
@@ -318,7 +318,7 @@ class App:
         # localConfig is always relocked because its content (./local-default)
         # changed.  Tracked inputs are bumped only when update_refs is set;
         # otherwise we keep the committed (known-good) lock for them, which is
-        # what the bootstrap rebuild relies on.
+        # what ./bootstrap relies on.
         update_args = ["localConfig"]
         if self.update_refs:
             update_args = [*UPDATE_INPUTS, "localConfig"]

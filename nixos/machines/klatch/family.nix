@@ -8,7 +8,7 @@
   # Family's home is managed by the home-manager NixOS module, not by the
   # standalone homeConfigurations layus uses: this account autologins and never
   # opens a terminal, so there is nobody to run `home-manager switch` as them.
-  # This way `./rebuild nixos` applies their home along with the system.
+  # This way `nix-update os` applies their home along with the system.
   imports = [ homeManager.nixosModules.home-manager ];
 
   home-manager.useGlobalPkgs = true; # one nixpkgs (with our overlays), not a second one

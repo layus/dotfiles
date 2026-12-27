@@ -4,8 +4,8 @@
 
 The build/apply engine lives in `nix_update_lib` (standard library + `nix` and
 `git` only).  This module layers on the features that assume richer
-dependencies or interactivity and are *not* needed by the `./rebuild`
-bootstrap: the upstream fast-forward check (network), the waybar message files
+dependencies or interactivity and are *not* needed by the `./bootstrap`
+script: the upstream fast-forward check (network), the waybar message files
 and their inotify-based watcher (inotify-tools), the status pretty-printer and
 the argparse command-line interface.
 """

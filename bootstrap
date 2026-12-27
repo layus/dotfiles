@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bootstrap rebuild script.
+"""Bootstrap script. NOT the way to apply configuration changes: use nix-update.
 
 Use when nix-update is not yet installed or broken.  This reuses the actual
 nix-update build/activation engine (imported directly from its library file,
@@ -13,9 +13,9 @@ flake.lock under version control: tracked inputs are NOT updated, only the
 machine-local overlay is relocked.
 
 Usage:
-  ./rebuild hm     # build + home-manager activation
-  ./rebuild nixos  # build + nixos boot activation
-  ./rebuild both   # both
+  ./bootstrap hm    # build + home-manager activation
+  ./bootstrap os    # build + nixos boot activation
+  ./bootstrap both  # both
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ def main(argv: list[str]) -> int:
     rc = app.cmd_build(target)
     if rc != 0:
       return rc
-    print("==> Dirty build complete. Commit and use nix-update (or a clean ./rebuild) to activate.")
+    print("==> Dirty build complete. Commit and use nix-update (or a clean ./bootstrap) to activate.")
     return 0
 
   # Clean tree: build then activate the prebuilt result (nixos -> boot).

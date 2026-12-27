@@ -56,14 +56,14 @@ _ssh "$TARGET" bash -euo pipefail <<'REMOTE_SCRIPT'
   fi
 REMOTE_SCRIPT
 
-# Step 4: Run the dotfiles rebuild script to bootstrap Nix
-echo "==> Step 4: Running ./rebuild hm to bootstrap Nix"
+# Step 4: Run the dotfiles bootstrap script to bootstrap Nix
+echo "==> Step 4: Running ./bootstrap hm to bootstrap Nix"
 _ssh "$TARGET" bash -euo pipefail <<'REMOTE_SCRIPT'
   if hash -r nix-update &>/dev/null; then
-    echo "    nix-update already installed, skipping ./rebuild"
+    echo "    nix-update already installed, skipping ./bootstrap"
   else
     cd ~/.config/nixpkgs
-    ./rebuild hm
+    ./bootstrap hm
   fi
 REMOTE_SCRIPT
 

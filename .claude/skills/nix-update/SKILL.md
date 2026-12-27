@@ -60,11 +60,28 @@ So the workflow when changing this config is always:
 5. Verify the change actually landed (e.g. inspect the generated file);
    `applied successfully` only means *some* build was activated.
 
-## Bootstrap fallback
+## The committed flake.lock is old on purpose
 
-If `nix-update` itself is broken or not installed, use `./rebuild <hm|nixos|both>`
-at the repo root. It reuses the same library but always builds from the
-committed flake.lock (tracked inputs are not updated).
+The committed `flake.lock` is a known-good version for bootstrapping, not what
+the machines run. `nix-update` bumps nixpkgs, homeManager and nixvim to their
+latest version in a copy of the flake at each build; the bumped lock is never
+written back to the repo. So:
+
+- An old `flake.lock` is not a problem: do not report it, and do not update or
+  commit it unless asked.
+- Plain `nix eval .#...` / `nix build .#...` use that old lock. Fine to check
+  that options evaluate, but the versions they show (kernel, packages, nixos
+  release) are not what will be installed. A gap with the running system is
+  expected, and is not a downgrade.
+- To check a change against the real inputs, use `nix-update <target> build`.
+  To see real versions, look at `nix-update <target> status` or the running
+  system.
+
+## ./bootstrap is not for applying changes
+
+`./bootstrap <hm|os|both>` (formerly `./rebuild`) builds from the committed
+lock, for a fresh machine (see `seed`) or when `nix-update` itself is broken.
+Never use it, or suggest it, in any other case.
 
 ## Automation
 

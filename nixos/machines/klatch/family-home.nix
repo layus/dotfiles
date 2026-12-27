@@ -6,7 +6,7 @@
 # which encode layus (git author identity, the discworld ssh hosts, sway,
 # a developer package set). None of that belongs in a family account, and a
 # standalone config would also have to be activated as the family user, who
-# never sees a terminal. Here, `./rebuild nixos` carries it along.
+# never sees a terminal. Here, `nix-update os` carries it along.
 { pkgs, ... }:
 {
   home.stateVersion = "26.05";
