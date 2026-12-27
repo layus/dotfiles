@@ -234,6 +234,9 @@ in
 
   services.upower.enable = true;
 
+  # Sway handles the sleep key, with modifiers (see home/sway.nix).
+  services.logind.settings.Login.HandleSuspendKey = "ignore";
+
   services.earlyoom.enable = true;
   services.earlyoom.enableNotifications = true;
   services.earlyoom.extraArgs = [ "--ignore-root-user" "--sort-by-rss" "--avoid=[Ssway]" ];

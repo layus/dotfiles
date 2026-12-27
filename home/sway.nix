@@ -228,11 +228,15 @@ let
     #font -misc-ubuntu mono-medium-r-normal-*-0-*-*-*-*-*-iso10646-1
     #font -ibm-courier-medium-r-normal-*-*-120-100-100-m-0-iso10646-1
 
-    # Use "Pause" as locking action. Sleeping locks the screen by itself, see
-    # modules/lock-screen.nix, and logind already suspends on XF86Sleep.
-    bindsym Pause           exec ${systemd}/bin/systemctl --user start lock-screen.service
-    bindsym Shift+Pause     exec ${systemd}/bin/systemctl hibernate
-    bindsym Shift+XF86Sleep exec ${systemd}/bin/systemctl hibernate
+    # Pause locks, Shift+Pause also sleeps, in hybrid mode: RAM is saved to disk,
+    # then the machine suspends. Fast to wake up, and survives a power loss.
+    # Sleeping locks the screen by itself, see modules/lock-screen.nix.
+    bindsym Pause                exec ${systemd}/bin/systemctl --user start lock-screen.service
+    bindsym --locked Shift+Pause exec ${systemd}/bin/systemctl hybrid-sleep
+    # Sleep key (Fn+4 on ThinkPads). Needs logind's HandleSuspendKey=ignore:
+    # logind disregards Shift, and its plain suspend would win the race.
+    bindsym --locked XF86Sleep       exec ${systemd}/bin/systemctl suspend
+    bindsym --locked Shift+XF86Sleep exec ${systemd}/bin/systemctl hibernate
     bindsym Ctrl+Space      exec pkill -USR2 -n handy
 
     for_window [app_id="^[Aa]lacritty$"]       border pixel 1
