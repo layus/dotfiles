@@ -40,7 +40,7 @@ in
 
       dates = lib.mkOption {
         type = lib.types.str;
-        default = "weekly";
+        default = "daily";
         description = "systemd OnCalendar expression for the garbage collection timer.";
       };
     };
