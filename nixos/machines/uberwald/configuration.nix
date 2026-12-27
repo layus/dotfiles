@@ -73,7 +73,20 @@ in
   boot.kernel.sysctl = {
     "vm.dirty_bytes" = 256 * 1024 * 1024;
     "vm.dirty_background_bytes" = 64 * 1024 * 1024;
+
+    # Debugging: about 1 suspend in 60 never resumes (black screen, blinking
+    # power LED) and leaves no trace. Panic on kernel faults so that the log is
+    # saved in EFI variables, and moved to /var/lib/systemd/pstore at next boot.
+    "kernel.panic_on_oops" = 1;
+    "kernel.softlockup_panic" = 1;
+    "kernel.hardlockup_panic" = 1;
+    "kernel.panic" = 10; # reboot 10s after a panic, instead of hanging
   };
+  # Same hunt: log each suspend/resume step, and each device callback.
+  systemd.tmpfiles.rules = [
+    "w /sys/power/pm_debug_messages - - - - 1"
+    "w /sys/power/pm_print_times - - - - 1"
+  ];
   boot.extraModprobeConfig = "options kvm_intel nested=1";
 
   nix.package = pkgs.nixVersions.latest;
