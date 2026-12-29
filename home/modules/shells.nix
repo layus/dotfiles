@@ -12,9 +12,10 @@ let
   # Interactive shells: load private keys into the agent.
   # Guards on `ssh-add -l` (not SSH_AUTH_SOCK) so seeding fires even when
   # startKeychain already set the socket.
+  # --immediate: ask for the passphrase without a "Press Enter" prompt first.
   seedKeychain = ''
     if ! ssh-add -l >/dev/null 2>&1; then
-        eval $(keychain --eval --systemd --quiet $(grep -rl "PRIVATE KEY" ~/.ssh/ 2>/dev/null))
+        eval $(keychain --eval --systemd --quiet --immediate $(grep -rl "PRIVATE KEY" ~/.ssh/ 2>/dev/null))
         # Signal systemd that keys are loaded so dependent services can start
         # Only start the target if at least one key is actually loaded
         if ssh-add -l >/dev/null 2>&1; then
