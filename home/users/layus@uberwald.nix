@@ -145,18 +145,6 @@
       # lock being confirmed.
     };
   };
-  systemd.user.timers.timesheets-prompt = {
-    Unit = {
-      Description = "Run timesheets prompt every day at 15:30";
-    };
-    Timer = {
-      OnCalendar = "Mon..Fri *-*-* 15:30";
-      Persistent = true;
-    };
-    Install = {
-      WantedBy = [ "timers.target" ];
-    };
-  };
 
   # Jottacloud backup daemon (see home/modules/jotta-cli.nix). Enabled only here,
   # on uberwald. Datadir defaults to the XDG location ~/.local/share/jottad.
