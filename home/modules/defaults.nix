@@ -6,7 +6,6 @@
 let
   pubkeyFile = ../dotfiles/ssh/pubkeys + "/${config.custom.hostname}_ecdsa.pub";
   hasPubkey = builtins.pathExists pubkeyFile;
-  swayConfig = pkgs.sway-config.override { nix-update = config.services.nix-update.package; };
 in
 {
   config = lib.mkMerge [
@@ -107,12 +106,10 @@ in
       };
 
       xdg.configFile."sway/config" = {
-        source = lib.mkForce "${swayConfig}/etc/sway/config";
+        source = lib.mkForce "${pkgs.sway-config}/etc/sway/config";
         # home-manager's sway module reloads sway when this file changes, and
         # home.activation.reloadSway below does it too, whenever sway runs another config.
-        # Two back-to-back reloads run sway-exec-always-apps twice concurrently;
-        # the second pkill can miss the waybar the first just spawned, leaving
-        # two bars. Keep only the latter.
+        # Keep only the latter.
         onChange = lib.mkForce "";
       };
 
@@ -262,8 +259,8 @@ in
       #};
 
       # Reload sway when it runs another config than the one just installed. Not on
-      # every activation: it also restarts waybar and the tray apps. All that a
-      # reload picks up is in there by store path, see ../sway.nix. Asking sway,
+      # every activation: it resets the outputs. The bar and the tray apps are
+      # restarted by systemd instead, see ./sway-services.nix. Asking sway,
       # rather than comparing generations, also catches up with what was activated
       # from outside of the session (e.g. over ssh).
       home.activation.reloadSway = lib.hm.dag.entryAfter [ "linkGeneration" ] ''

@@ -1,21 +1,15 @@
 # Nix template for sway config file
 
 { lib
-, blueman
 , brightnessctl
 , dbus
 , dmenu
 , element-desktop
 , firefox
-, gammastep
 , grim
-, libnotify
-, way-displays
 , mako
-, networkmanagerapplet
-, nix-update
-, pasystray
 , pulseaudio
+, python3
 , slack
 , slurp
 , sway
@@ -23,13 +17,10 @@
 , systemd
 , alacritty
 , thunderbird
-, udiskie
-, waybar
 , wl-clipboard
 , writeScript
 , writeShellScript
 , writeShellScriptBin
-, writeText
 , writeTextFile
 , zim
 }:
@@ -43,38 +34,17 @@ let
   firefoxSelector = ''[app_id="[Ff]irefox$"]'';
 
   swaymsgPath = lib.getExe' sway "swaymsg";
-  swaynagPath = lib.getExe' sway "swaynag";
 
   # These scripts form an extra indirection but save so much on string escape hell.
-  # They need to be named like the wrapped executable to make the pkill trick in execAlwaysScript work.
+  # Currently not started, as it breaks. To retry, make it a unit in modules/sway-services.nix.
   swayidleScript = writeShellScriptBin "swayidle" ''
     exec ${swayidle}/bin/swayidle -w timeout 600 '${swaymsgPath} "output * dpms off"' resume '${swaymsgPath} "output * dpms on"'
   '';
 
-  # Everything that a sway reload (re)starts is given its config by store path, so
-  # that the sway config changes with it: that is what triggers a reload upon
-  # activation, see home.activation.reloadSway. Do not rely on ~/.config here.
-  waybarStyle = ./dotfiles/waybar/style.css;
-  waybarConfig =
-    let
-      template = builtins.readFile ./dotfiles/waybar/config;
-      byName = ''"exec": "nix-update '';
-      byPath = ''"exec": "${nix-update}/bin/nix-update '';
-    in
-    assert lib.hasInfix byName template;
-    writeText "waybar-config" (builtins.replaceStrings [ byName ] [ byPath ] template);
-  wayDisplaysConfig =
-    let
-      template = builtins.readFile ./dotfiles/way-displays/cfg.yaml;
-      byName = "CALLBACK_CMD: notify-send ";
-      byPath = "CALLBACK_CMD: ${libnotify}/bin/notify-send ";
-    in
-    assert lib.hasInfix byName template;
-    writeText "way-displays-cfg.yaml" (builtins.replaceStrings [ byName ] [ byPath ] template);
+  i3ipcPython = python3.withPackages (ps: [ ps.i3ipc ]);
 
   scratchOnce = writeScript "sway-scratch-once" ''
-    #! /usr/bin/env nix-shell
-    #! nix-shell -i python -p python3 python3Packages.i3ipc
+    #! ${i3ipcPython}/bin/python
 
     import i3ipc
     from time import strftime, gmtime
@@ -109,6 +79,49 @@ let
     i3.main()
   '';
 
+  # Upon startup, firefox restores all its windows on the current workspace, with
+  # no title yet. Wait for the one that the Window Titler extension prefixes with
+  # [Werk], then move the others away. Stops shortly after, to leave alone the
+  # windows opened later on.
+  placeFirefox = writeScript "sway-place-firefox" ''
+    #! ${i3ipcPython}/bin/python
+
+    import i3ipc
+    import signal
+    import sys
+
+    WORK_PREFIX = "[Werk]"
+    WORK, OTHER = "1'", "5'"
+
+    # Do not wait forever if one of the windows never shows up.
+    signal.signal(signal.SIGALRM, lambda *_: sys.exit(0))
+    signal.alarm(120)
+
+    i3 = i3ipc.Connection()
+    placed = {}
+
+    def place(i3, e):
+        targets = {
+            w.id: WORK if w.name.startswith(WORK_PREFIX) else OTHER
+            for w in i3.get_tree().leaves()
+            if w.app_id == "firefox" and (w.name or "").endswith("Mozilla Firefox")
+        }
+        if set(targets.values()) != {WORK, OTHER}:
+            return
+        if not placed:
+            signal.alarm(10)  # for the remaining windows, if any
+        for id, workspace in targets.items():
+            # Only once, the user may move them again.
+            if placed.get(id) != workspace:
+                placed[id] = workspace
+                print(f"Moving firefox window {id} to {workspace}", file=sys.stderr)
+                i3.command(f'[con_id={id}] move container to workspace "{workspace}"')
+
+    i3.on("window::new", place)
+    i3.on("window::title", place)
+    print("Ready to place firefox", flush=True)
+    i3.main()
+  '';
 
   execScript = writeShellScript "sway-exec-apps" ''
     # Every log below -- and every `&> ~/.cache/sway/*.log` that sway runs on our
@@ -134,8 +147,6 @@ let
       ${scratchOnce} "$filter" | { read; run "$filter" "$@"; } &
     }
 
-    # default is 5700:3500
-    run gammastep ${gammastep}/bin/gammastep -l 50.6:4.32 -t 5700:4500
     run Slack     ${slack}/bin/slack
     execAndScratch zim      ${zim}/bin/zim
     execAndScratch element-desktop ${element-desktop}/bin/element-desktop --password-store=gnome-libsecret
@@ -147,6 +158,7 @@ let
 
     # Setup workspace 1.
     # TODO exec $ {i3}/bin/i3-msg 'workspace --no-auto-back-and-forth 1; append_layout ~/.i3/workspace1'
+    read < <(${placeFirefox})  # until it is ready
     ${swaymsgPath} "workspace --no-auto-back-and-forth \"1'\", exec ${firefox}/bin/firefox"
     ${swaymsgPath} "workspace --no-auto-back-and-forth 1, exec ${thunderbird}/bin/thunderbird"
     ${swaymsgPath} "workspace --no-auto-back-and-forth 1"
@@ -178,31 +190,13 @@ let
     # failed" (Requisite=graphical-session.target) and screencast/screenshot
     # requests from Firefox etc. silently die. sway-session.target BindsTo=
     # graphical-session.target, so starting it pulls the latter up too.
-    ${systemd}/bin/systemctl --user start sway-session.target
-
-    # These apps are restarted on each sway startup
-    # It is a bit redundant to call swaymsg here, but it ensures that the app starts in background.
-    # Does it ? This script already starts in background itself...
-    function exec_always () {
-      local bin=$1
-      shift
-      name=$(basename "$bin")
-
-      echo "Running $bin"
-      pkill "$name"
-      swaymsg -- "exec_always $bin $@ &> ~/.cache/sway/$name.log"
-    }
-
-    # These services have little state, we can restart them to get the most recent version.
-    exec_always ${networkmanagerapplet}/bin/nm-applet --indicator
-    exec_always ${udiskie}/bin/udiskie --tray --appindicator -A
-    exec_always ${waybar}/bin/waybar --config ${waybarConfig} --style ${waybarStyle}
-    # breaks exec_always ${swayidleScript}/bin/swayidle
-    exec_always ${blueman}/bin/blueman-applet
-    exec_always ${pasystray}/bin/pasystray
-    exec_always ${way-displays}/bin/way-displays --config ${wayDisplaysConfig}
-
-    wait
+    # This also starts the bar, the tray, etc. See modules/sway-services.nix.
+    # When sway is only reloading they are running already: get a fresh bar.
+    if ${systemd}/bin/systemctl --user --quiet is-active sway-session.target; then
+      ${systemd}/bin/systemctl --user restart waybar.service
+    else
+      ${systemd}/bin/systemctl --user start sway-session.target
+    fi
     exit 0
   '';
 
@@ -266,7 +260,9 @@ let
 
     exec_always ${execAlwaysScript}
     exec ${execScript}
-    exec ${swaymsgPath} -t subscribe '["shutdown"]' && ${systemd}/bin/systemctl --user stop sway-session.target
+    # Returns upon shutdown, and fails if sway crashes: stop the session in both cases,
+    # otherwise the next login finds it already started, with all its services dead.
+    exec ${swaymsgPath} -t subscribe '["shutdown"]' || true && ${systemd}/bin/systemctl --user stop sway-session.target
 
     ### Key bindings
 
@@ -420,10 +416,6 @@ let
 
     # reload the configuration file
     #bindsym $mod+Shift+W reload
-    # restart i3 inplace (preserves your layout/session, can be used to upgrade i3)
-    bindsym $mod+Shift+R restart
-    # exit sway (logs you out), after confirmation
-    bindsym $mod+Shift+E exec ${swaynagPath} -t warning -m 'Exit sway? This ends your Wayland session.' -Z 'Yes, exit sway' '${swaymsgPath} exit'
 
     ### Shortcuts for scratchpad easy access ###
 

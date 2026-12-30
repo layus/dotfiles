@@ -9,6 +9,7 @@
   ./nix-update.nix
   ./packages.nix
   ./shells.nix
+  ./sway-services.nix
   ./user-sleep.nix
   ../profiles/nixvim.nix
 ]
