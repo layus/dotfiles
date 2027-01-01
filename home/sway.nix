@@ -353,6 +353,10 @@ let
     # toggle tiling / floating
     bindsym $mod+Shift+space floating toggle
 
+    # toggle sticky (shown on all workspaces). Only works on floating windows,
+    # so make it float.
+    bindsym $mod+Shift+S floating enable, sticky toggle
+
     # change focus between tiling / floating windows
     bindsym $mod+space focus mode_toggle
 
